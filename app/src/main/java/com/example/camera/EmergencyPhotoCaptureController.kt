@@ -2,9 +2,12 @@ package com.example.camera
 
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.util.Log
 import com.example.service.EmergencyPhotoService
+import com.example.trigger.TriggerServiceStarter
+import com.example.trigger.TriggerStartOutcome
+import com.example.trigger.TriggerStartRequest
+import com.example.trigger.TriggerTarget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -85,19 +88,24 @@ object EmergencyPhotoCaptureController {
         }
 
         _photoCaptureState.value = PhotoCaptureState.Capturing(_photoCount.value, null)
-        val intent = Intent(context, EmergencyPhotoService::class.java).apply {
-            action = EmergencyPhotoService.ACTION_START_PHOTO_CAPTURE
+        // Crash-safe: direct start when visible, otherwise visible-activity hand-off /
+        // tap-to-start notification (background FGS starts are blocked on Android 12+).
+        val outcome = TriggerServiceStarter.start(
+            context,
+            TriggerStartRequest(target = TriggerTarget.PHOTO, reason = reason)
+        )
+        if (outcome == TriggerStartOutcome.DEFERRED &&
+            _photoCaptureState.value is PhotoCaptureState.Capturing
+        ) {
+            // The capture will start once the hand-off activity / notification runs it.
+            _photoCaptureState.value = PhotoCaptureState.Idle
         }
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(intent)
-            } else {
-                context.startService(intent)
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed starting EmergencyPhotoService for single shot", e)
-            _photoCaptureState.value = PhotoCaptureState.Error(e.localizedMessage ?: "Could not start photo capture")
-        }
+    }
+
+    /** Reported by [TriggerServiceStarter] when the photo service could not be started. */
+    fun onStartFailed(message: String) {
+        Log.e(TAG, "Emergency photo service start failed: $message")
+        _photoCaptureState.value = PhotoCaptureState.Error(message)
     }
 
     fun startPhotoCapture(context: Context, reason: String = "User requested") {

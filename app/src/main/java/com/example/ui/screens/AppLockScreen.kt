@@ -33,7 +33,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -50,7 +52,12 @@ import androidx.compose.ui.unit.sp
 import com.example.data.datastore.UserSettings
 import com.example.security.AppSecurityManager
 import com.example.ui.theme.LocalCustomTheme
+import com.example.ui.components.formatLockoutRemaining
 import com.example.ui.theme.RedEmergency
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun AppLockScreen(
@@ -68,17 +75,33 @@ fun AppLockScreen(
         activity?.finish()
     }
 
+    val scope = rememberCoroutineScope()
     var enteredPin by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
-    var failedPinAttempts by remember { mutableStateOf(0) }
+    var isVerifying by remember { mutableStateOf(false) }
     var showFakeCrashDialog by remember { mutableStateOf(false) }
+    // S3: failures and lockout are persisted by AppSecurityManager (survive restarts).
+    var lockoutRemainingMs by remember { mutableLongStateOf(AppSecurityManager.getLockoutRemainingMs(context)) }
     val isBiometricAvailable by AppSecurityManager.isBiometricAvailable.collectAsState()
+    // S2: biometric only when enabled in app settings AND strong biometric hardware is ready.
+    val biometricAllowed = userSettings.biometricUnlockEnabled && isBiometricAvailable
+
+    LaunchedEffect(lockoutRemainingMs > 0L) {
+        while (lockoutRemainingMs > 0L) {
+            delay(1000L)
+            lockoutRemainingMs = AppSecurityManager.getLockoutRemainingMs(context)
+        }
+    }
+    val isLockedOut = lockoutRemainingMs > 0L
 
     // Trigger biometric check on attach only if activity is actively resumed and not closing
     val componentActivity = context as? androidx.activity.ComponentActivity
     LaunchedEffect(Unit) {
         AppSecurityManager.checkBiometricAvailability(context)
-        if (userSettings.biometricUnlockEnabled && componentActivity != null && !componentActivity.isFinishing && !componentActivity.isDestroyed) {
+        if (userSettings.biometricUnlockEnabled &&
+            AppSecurityManager.isBiometricAvailable.value &&
+            componentActivity != null && !componentActivity.isFinishing && !componentActivity.isDestroyed
+        ) {
             if (componentActivity.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
                 AppSecurityManager.authenticateWithBiometrics(
                     activity = componentActivity,
@@ -106,46 +129,72 @@ fun AppLockScreen(
     val activeHash = if (storedHash.isNotBlank()) storedHash else AppSecurityManager.getCachedPinHash(context)
 
     fun handleIncorrectPin() {
-        failedPinAttempts++
         enteredPin = ""
-        if (userSettings.fakeCrashOnWrongPin && failedPinAttempts >= 2) {
+        lockoutRemainingMs = AppSecurityManager.getLockoutRemainingMs(context)
+        val failures = AppSecurityManager.getFailedAttemptCount(context)
+        if (userSettings.fakeCrashOnWrongPin && failures >= 2 && lockoutRemainingMs == 0L) {
             showFakeCrashDialog = true
             errorMessage = null
+        } else if (lockoutRemainingMs > 0L) {
+            errorMessage = null
         } else {
-            errorMessage = "Incorrect PIN. Try again."
-        }
-    }
-
-    fun onDigitPress(digit: String) {
-        errorMessage = null
-        if (enteredPin.length < 6) {
-            val newPin = enteredPin + digit
-            enteredPin = newPin
-
-            // Auto-evaluate when 4 digits reached for 4-digit PIN
-            if (newPin.length == 4) {
-                val outcome = AppSecurityManager.evaluatePinEntry(newPin, activeHash, context)
-                if (outcome != AppSecurityManager.UnlockType.FAILED) {
-                    onUnlockSuccess()
-                } else if (activeHash.isNotBlank() || AppSecurityManager.getCachedDecoyPinHash(context).isNotBlank() || AppSecurityManager.getCachedPanicPinHash(context).isNotBlank()) {
-                    handleIncorrectPin()
-                } else {
-                    // Fallback unlock if no PIN hash configured
-                    AppSecurityManager.unlock()
-                    onUnlockSuccess()
-                }
-            } else if (newPin.length == 6) {
-                val outcome = AppSecurityManager.evaluatePinEntry(newPin, activeHash, context)
-                if (outcome != AppSecurityManager.UnlockType.FAILED) {
-                    onUnlockSuccess()
-                } else {
-                    handleIncorrectPin()
-                }
+            val left = AppSecurityManager.FREE_ATTEMPTS - failures
+            errorMessage = if (left in 1..2) {
+                "Incorrect PIN. $left attempt(s) before lockout."
+            } else {
+                "Incorrect PIN. Try again."
             }
         }
     }
 
+    fun submitPin() {
+        if (isVerifying || isLockedOut) return
+        val candidate = enteredPin
+        if (candidate.length < AppSecurityManager.MIN_PIN_LENGTH) {
+            errorMessage = "Enter your 4-8 digit PIN."
+            return
+        }
+        val hasAnyPin = activeHash.isNotBlank() ||
+            AppSecurityManager.getCachedDecoyPinHash(context).isNotBlank() ||
+            AppSecurityManager.getCachedPanicPinHash(context).isNotBlank()
+        if (!hasAnyPin) {
+            // No PIN configured at all: nothing to protect.
+            AppSecurityManager.unlock()
+            onUnlockSuccess()
+            return
+        }
+        isVerifying = true
+        scope.launch {
+            val outcome = withContext(Dispatchers.Default) {
+                AppSecurityManager.evaluatePinEntry(candidate, activeHash, context)
+            }
+            isVerifying = false
+            when (outcome) {
+                AppSecurityManager.UnlockType.REAL_UNLOCKED,
+                AppSecurityManager.UnlockType.DECOY_UNLOCKED,
+                AppSecurityManager.UnlockType.PANIC_WIPE_TRIGGERED -> {
+                    enteredPin = ""
+                    onUnlockSuccess()
+                }
+                AppSecurityManager.UnlockType.LOCKED_OUT -> {
+                    enteredPin = ""
+                    lockoutRemainingMs = AppSecurityManager.getLockoutRemainingMs(context)
+                }
+                AppSecurityManager.UnlockType.FAILED -> handleIncorrectPin()
+            }
+        }
+    }
+
+    fun onDigitPress(digit: String) {
+        if (isVerifying || isLockedOut) return
+        errorMessage = null
+        if (enteredPin.length < AppSecurityManager.MAX_PIN_LENGTH) {
+            enteredPin += digit
+        }
+    }
+
     fun onBackspace() {
+        if (isVerifying) return
         if (enteredPin.isNotEmpty()) {
             enteredPin = enteredPin.dropLast(1)
             errorMessage = null
@@ -222,7 +271,8 @@ fun AppLockScreen(
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                repeat(4) { index ->
+                val dotCount = maxOf(AppSecurityManager.MIN_PIN_LENGTH, enteredPin.length)
+                repeat(dotCount) { index ->
                     val isFilled = index < enteredPin.length
                     Box(
                         modifier = Modifier
@@ -248,7 +298,19 @@ fun AppLockScreen(
                 }
             }
 
-            AnimatedVisibility(visible = errorMessage != null) {
+            AnimatedVisibility(visible = isLockedOut) {
+                Text(
+                    text = "Too many attempts. Try again in ${formatLockoutRemaining(lockoutRemainingMs)}",
+                    color = RedEmergency,
+                    fontSize = 12.sp,
+                    fontFamily = FontFamily.Monospace,
+                    modifier = Modifier
+                        .padding(top = 8.dp)
+                        .testTag("pin_lockout_message")
+                )
+            }
+
+            AnimatedVisibility(visible = errorMessage != null && !isLockedOut) {
                 Text(
                     text = errorMessage ?: "",
                     color = RedEmergency,
@@ -280,7 +342,7 @@ fun AppLockScreen(
                     row.forEach { key ->
                         when (key) {
                             "BIOMETRIC" -> {
-                                val bioActive = isBiometricAvailable || userSettings.biometricUnlockEnabled
+                                val bioActive = biometricAllowed
                                 Box(
                                     modifier = Modifier
                                         .size(68.dp)
@@ -351,6 +413,42 @@ fun AppLockScreen(
                 }
             }
 
+            // Explicit submit: PINs are 4-8 digits, so nothing is evaluated until the user confirms.
+            Box(
+                modifier = Modifier
+                    .padding(top = 4.dp)
+                    .width(244.dp)
+                    .height(52.dp)
+                    .clip(RoundedCornerShape(26.dp))
+                    .background(
+                        if (enteredPin.length >= AppSecurityManager.MIN_PIN_LENGTH && !isLockedOut && !isVerifying) {
+                            theme.primary
+                        } else {
+                            theme.surfaceElevated
+                        }
+                    )
+                    .clickable(enabled = !isLockedOut && !isVerifying) { submitPin() }
+                    .testTag("pin_submit_button"),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = when {
+                        isVerifying -> "VERIFYING..."
+                        isLockedOut -> "LOCKED"
+                        else -> "UNLOCK"
+                    },
+                    color = if (enteredPin.length >= AppSecurityManager.MIN_PIN_LENGTH && !isLockedOut && !isVerifying) {
+                        if (theme.isDark) Color(0xFF0A0E17) else Color.White
+                    } else {
+                        theme.textMuted
+                    },
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace,
+                    letterSpacing = 2.sp
+                )
+            }
+
             // Exit Application Button
             TextButton(
                 onClick = {
@@ -382,8 +480,9 @@ fun AppLockScreen(
     if (showFakeCrashDialog) {
         FakeCrashDialog(
             onDismissRecovery = {
+                // S3: the secret long-press only closes the dialog; it never resets the failure counter.
                 showFakeCrashDialog = false
-                failedPinAttempts = 0
+                lockoutRemainingMs = AppSecurityManager.getLockoutRemainingMs(context)
             }
         )
     }

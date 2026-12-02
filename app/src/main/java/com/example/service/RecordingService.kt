@@ -12,9 +12,12 @@ import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import android.util.Log
+import android.util.Size
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.video.FallbackStrategy
 import androidx.camera.video.FileOutputOptions
@@ -36,10 +39,13 @@ import com.example.permissions.PermissionManager
 import com.example.recording.RecordingErrorType
 import com.example.recording.RecordingSessionController
 import com.example.recording.RecordingState
+import com.example.recording.awaitFuture
 import com.example.storage.StorageRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -59,6 +65,14 @@ class RecordingService : Service(), LifecycleOwner {
 
     private val serviceScope = CoroutineScope(Dispatchers.Main + Job())
     private var durationTickerJob: Job? = null
+
+    // Survives serviceScope cancellation so vault sealing of the last segment can finish.
+    private val sealScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val sealJobs = mutableListOf<Job>()
+    private var foregroundStarted = false
+    private var sessionActive = false
+    private var recoveryAttempts = 0
+    private var pendingError: RecordingState.Error? = null
 
     private lateinit var storageRepository: StorageRepository
     private lateinit var preferencesRepository: PreferencesRepository
@@ -103,38 +117,75 @@ class RecordingService : Service(), LifecycleOwner {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val action = intent?.action ?: ACTION_START_RECORDING
 
+        if (action == ACTION_START_RECORDING && !sessionActive) {
+            audioEnabled = intent?.getBooleanExtra(EXTRA_AUDIO_ENABLED, true) ?: true
+            facing = intent?.getStringExtra(EXTRA_FACING) ?: "BACK"
+        }
+
+        // A stop request with nothing running is delivered via startService(); nothing to promote.
+        if (action == ACTION_STOP_RECORDING && !sessionActive && !foregroundStarted) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
+        // Always satisfy the startForegroundService() contract first, before any early stopSelf().
+        if (!ensureForeground()) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
         when (action) {
             ACTION_START_RECORDING -> {
-                audioEnabled = intent?.getBooleanExtra(EXTRA_AUDIO_ENABLED, true) ?: true
-                facing = intent?.getStringExtra(EXTRA_FACING) ?: "BACK"
-                startRecordingSession()
+                if (sessionActive) {
+                    Log.i(TAG, "START ignored: a recording session is already active or starting")
+                } else {
+                    startRecordingSession()
+                }
             }
             ACTION_STOP_RECORDING -> {
                 val reason = intent?.getStringExtra(EXTRA_REASON) ?: "User stopped"
-                stopRecordingSession(reason)
+                if (sessionActive) {
+                    stopRecordingSession(reason)
+                } else {
+                    try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Exception) {}
+                    stopSelf()
+                }
             }
             ACTION_TAKE_PHOTO_DURING_RECORDING -> {
-                snapStillPhoto()
+                if (sessionActive) snapStillPhoto()
             }
         }
 
         return START_STICKY
     }
 
-    private fun startRecordingSession() {
-        // 1. Immediately post foreground notification to conform to Android rules
-        val initialNotification = buildNotification("Starting safety recording...", 0L)
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val type = if (audioEnabled && PermissionManager.hasAudioPermission(this)) {
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
-                } else {
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
-                }
-                startForeground(NOTIFICATION_ID, initialNotification, type)
-            } else {
-                startForeground(NOTIFICATION_ID, initialNotification)
-            }
+    /**
+     * Posts the foreground notification with a type the service is currently allowed to use.
+     * Returns false when it could not be promoted (error state already published).
+     */
+    private fun ensureForeground(): Boolean {
+        if (foregroundStarted) return true
+        var type = 0
+        if (PermissionManager.hasCameraPermission(this)) {
+            type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
+        }
+        if (audioEnabled && PermissionManager.hasAudioPermission(this)) {
+            type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+        }
+        if (type == 0) {
+            Log.w(TAG, "Camera permission missing; cannot enter foreground with a camera type")
+            RecordingSessionController.updateState(
+                RecordingState.Error(
+                    RecordingErrorType.PERMISSION_DENIED,
+                    "Camera permission is required to record."
+                )
+            )
+            return false
+        }
+        return try {
+            startForeground(NOTIFICATION_ID, buildNotification("Starting safety recording...", 0L), type)
+            foregroundStarted = true
+            true
         } catch (e: Exception) {
             Log.e(TAG, "Failed to start foreground service", e)
             RecordingSessionController.updateState(
@@ -143,11 +194,26 @@ class RecordingService : Service(), LifecycleOwner {
                     "Android restricted foreground recording: ${e.localizedMessage ?: "Blocked"}"
                 )
             )
-            stopSelf()
-            return
+            false
         }
+    }
 
-        // 2. Acquire WakeLock to keep recording running uninterrupted when screen is off
+    private fun releaseWakeLock() {
+        try {
+            wakeLock?.let { if (it.isHeld) it.release() }
+        } catch (_: Exception) {}
+        wakeLock = null
+    }
+
+    private fun startRecordingSession() {
+        sessionActive = true
+        recoveryAttempts = 0
+        pendingError = null
+        isStoppingSession = false
+        isTerminating = false
+
+        // Acquire WakeLock to keep recording running uninterrupted when screen is off
+        releaseWakeLock()
         try {
             val powerManager = getSystemService(POWER_SERVICE) as PowerManager
             wakeLock = powerManager.newWakeLock(
@@ -162,17 +228,16 @@ class RecordingService : Service(), LifecycleOwner {
             Log.w(TAG, "Failed acquiring WakeLock", e)
         }
 
-        // 3. Initialize Camera and Storage
+        // Initialize Camera and Storage
         serviceScope.launch {
             // Check storage first
             if (!storageRepository.hasStorageForRecording()) {
-                RecordingSessionController.updateState(
+                endSessionWithError(
                     RecordingState.Error(
                         RecordingErrorType.STORAGE_FULL,
                         "Storage quota reached or device space critically low."
                     )
                 )
-                stopSelf()
                 return@launch
             }
 
@@ -190,20 +255,29 @@ class RecordingService : Service(), LifecycleOwner {
                 initCameraAndStartSegment()
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to initialize CameraX for recording", e)
-                RecordingSessionController.updateState(
+                endSessionWithError(
                     RecordingState.Error(
                         RecordingErrorType.INITIALIZATION_FAILED,
                         "Camera initialization failed: ${e.localizedMessage ?: "Unknown error"}"
                     )
                 )
-                stopSelf()
             }
         }
     }
 
+    /** Ends the session and leaves [error] as the final published state. */
+    private fun endSessionWithError(error: RecordingState.Error) {
+        pendingError = error
+        RecordingSessionController.updateState(error)
+        if (isStoppingSession) {
+            completeServiceTermination()
+        } else {
+            stopRecordingSession(error.message)
+        }
+    }
+
     private suspend fun initCameraAndStartSegment() {
-        val providerFuture = ProcessCameraProvider.getInstance(this)
-        cameraProvider = providerFuture.get()
+        cameraProvider = ProcessCameraProvider.getInstance(this).awaitFuture(this)
 
         val provider = cameraProvider ?: return
         var cameraSelector = if (facing.equals("FRONT", ignoreCase = true)) {
@@ -216,47 +290,23 @@ class RecordingService : Service(), LifecycleOwner {
             if (provider.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA)) {
                 cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA
             } else {
-                RecordingSessionController.updateState(
+                endSessionWithError(
                     RecordingState.Error(
                         RecordingErrorType.CAMERA_UNAVAILABLE,
                         "No compatible camera sensor found on this hardware."
                     )
                 )
-                stopSelf()
                 return
             }
         }
 
-        val cameraInfo = provider.getCameraInfo(cameraSelector)
-        val qualitySelector = resolveQualitySelector(cameraInfo)
-
-        val recorder = Recorder.Builder()
-            .setQualitySelector(qualitySelector)
-            .build()
-
-        videoCapture = VideoCapture.withOutput(recorder)
-
-        imageCapture = ImageCapture.Builder()
-            .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
-            .build()
-
-        try {
-            cameraProvider?.unbindAll()
-            cameraProvider?.bindToLifecycle(
-                this,
-                cameraSelector,
-                videoCapture,
-                imageCapture
-            )
-        } catch (e: Exception) {
-            Log.e(TAG, "Error binding camera to lifecycle", e)
-            RecordingSessionController.updateState(
+        if (!bindRecordingUseCases(provider, cameraSelector)) {
+            endSessionWithError(
                 RecordingState.Error(
                     RecordingErrorType.CAMERA_UNAVAILABLE,
-                    "Camera could not be acquired: ${e.localizedMessage ?: "Busy"}"
+                    "Camera could not be configured at any supported video quality."
                 )
             )
-            stopSelf()
             return
         }
 
@@ -310,7 +360,7 @@ class RecordingService : Service(), LifecycleOwner {
                         firstFrameRecorded = false
                         segmentStartTimeMs = System.currentTimeMillis()
                         isRotatingSegment = false
-                        Log.i(TAG, "Segment $currentSegmentIndex recording started: ${segmentFile.name}")
+                        Log.i(TAG, "Segment $currentSegmentIndex recording started")
                         startTicker()
                     }
                     is VideoRecordEvent.Status -> {
@@ -323,7 +373,8 @@ class RecordingService : Service(), LifecycleOwner {
 
                         val hasData = segmentFile.exists() && segmentFile.length() > 0L
                         if (hasData) {
-                            Log.i(TAG, "Segment $currentSegmentIndex saved successfully: ${segmentFile.name} (${segmentFile.length()} bytes)")
+                            Log.i(TAG, "Segment $currentSegmentIndex saved successfully (${segmentFile.length()} bytes)")
+                            sealInBackground(segmentFile)
                         } else {
                             Log.w(TAG, "Segment $currentSegmentIndex produced no data. Cleaning up empty file.")
                             try { segmentFile.delete() } catch (_: Exception) {}
@@ -348,17 +399,31 @@ class RecordingService : Service(), LifecycleOwner {
                             }
                         } else if (event.hasError()) {
                             // Interruption (such as screen off or source inactive)
-                            Log.w(TAG, "Interrupted finalize (error ${event.error}). Attempting camera recovery...")
-                            serviceScope.launch {
-                                delay(1200)
-                                if (!isStoppingSession) {
-                                    try {
-                                        rebindVideoCapture()
-                                        currentSegmentIndex++
-                                        startNewSegmentRecording()
-                                    } catch (e: Exception) {
-                                        Log.w(TAG, "Could not recover camera stream while backgrounded/screen off. Gracefully finalizing session.", e)
-                                        completeServiceTermination()
+                            if (System.currentTimeMillis() - segmentStartTimeMs > RECOVERY_RESET_AFTER_MS) {
+                                recoveryAttempts = 0 // the last segment ran healthily
+                            }
+                            recoveryAttempts++
+                            if (recoveryAttempts > MAX_RECOVERY_ATTEMPTS) {
+                                Log.e(TAG, "Giving up after $MAX_RECOVERY_ATTEMPTS recovery attempts (error ${event.error})")
+                                endSessionWithError(
+                                    RecordingState.Error(
+                                        RecordingErrorType.CAMERA_UNAVAILABLE,
+                                        "Recording stopped: the camera kept failing (code ${event.error})."
+                                    )
+                                )
+                            } else {
+                                Log.w(TAG, "Interrupted finalize (error ${event.error}). Recovery attempt $recoveryAttempts/$MAX_RECOVERY_ATTEMPTS...")
+                                serviceScope.launch {
+                                    delay(1200L * (1L shl (recoveryAttempts - 1)))
+                                    if (!isStoppingSession) {
+                                        try {
+                                            rebindVideoCapture()
+                                            currentSegmentIndex++
+                                            startNewSegmentRecording()
+                                        } catch (e: Exception) {
+                                            Log.w(TAG, "Could not recover camera stream. Finalizing session.", e)
+                                            completeServiceTermination()
+                                        }
                                     }
                                 }
                             }
@@ -378,13 +443,12 @@ class RecordingService : Service(), LifecycleOwner {
         } catch (e: Exception) {
             Log.e(TAG, "Exception starting segment recording", e)
             isRotatingSegment = false
-            RecordingSessionController.updateState(
+            endSessionWithError(
                 RecordingState.Error(
                     RecordingErrorType.INITIALIZATION_FAILED,
                     "Recording segment failed: ${e.localizedMessage ?: "Unknown error"}"
                 )
             )
-            stopRecordingSession("Camera segment error: ${e.localizedMessage}")
         }
     }
 
@@ -395,26 +459,75 @@ class RecordingService : Service(), LifecycleOwner {
         } else {
             CameraSelector.DEFAULT_BACK_CAMERA
         }
-
-        val cameraInfo = provider.getCameraInfo(cameraSelector)
-        val qualitySelector = resolveQualitySelector(cameraInfo)
-
-        val recorder = Recorder.Builder()
-            .setQualitySelector(qualitySelector)
-            .build()
-        val vc = VideoCapture.withOutput(recorder)
-        videoCapture = vc
-
-        val ic = imageCapture ?: ImageCapture.Builder()
-            .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
-            .build().also { imageCapture = it }
-
-        try {
-            provider.unbindAll()
-            provider.bindToLifecycle(this, cameraSelector, vc, ic)
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to rebind camera video capture", e)
+        if (!bindRecordingUseCases(provider, cameraSelector)) {
+            throw IllegalStateException("Camera could not be re-bound at any supported quality")
         }
+    }
+
+    /**
+     * Binds VideoCapture (+ ImageCapture when the device can handle it) with graceful degradation.
+     * High qualities (1080p/4K) combined with a full-resolution still stream exceed the guaranteed
+     * stream combinations on many devices, which made bindToLifecycle fail or the recorder stall.
+     * Order tried: preferred quality with stills -> preferred without stills -> each lower quality.
+     * Only this service's own use cases are unbound, so the camera screen preview is left intact.
+     */
+    private fun bindRecordingUseCases(provider: ProcessCameraProvider, cameraSelector: CameraSelector): Boolean {
+        val cameraInfo = try { provider.getCameraInfo(cameraSelector) } catch (e: Exception) {
+            Log.e(TAG, "Camera info unavailable", e)
+            return false
+        }
+        val candidates = qualityCandidates(cameraInfo)
+        for (quality in candidates) {
+            for (withStills in listOf(true, false)) {
+                val recorder = Recorder.Builder()
+                    .setQualitySelector(
+                        QualitySelector.from(quality, FallbackStrategy.lowerQualityOrHigherThan(Quality.LOWEST))
+                    )
+                    .build()
+                val vc = VideoCapture.withOutput(recorder)
+                val ic = if (withStills) {
+                    ImageCapture.Builder()
+                        .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+                        .setResolutionSelector(
+                            ResolutionSelector.Builder()
+                                .setResolutionStrategy(
+                                    ResolutionStrategy(
+                                        Size(1920, 1080),
+                                        ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER
+                                    )
+                                )
+                                .build()
+                        )
+                        .build()
+                } else null
+                try {
+                    unbindOwnUseCases(provider)
+                    if (ic != null) {
+                        provider.bindToLifecycle(this, cameraSelector, vc, ic)
+                    } else {
+                        provider.bindToLifecycle(this, cameraSelector, vc)
+                    }
+                    videoCapture = vc
+                    imageCapture = ic
+                    Log.i(TAG, "Bound recording at quality=$quality stills=$withStills")
+                    return true
+                } catch (e: Exception) {
+                    Log.w(TAG, "Bind failed at quality=$quality stills=$withStills, degrading", e)
+                }
+            }
+        }
+        return false
+    }
+
+    private fun unbindOwnUseCases(provider: ProcessCameraProvider) {
+        try {
+            val own = listOfNotNull(videoCapture, imageCapture)
+            if (own.isNotEmpty()) provider.unbind(*own.toTypedArray())
+        } catch (e: Exception) {
+            Log.w(TAG, "Unbinding previous recording use cases failed", e)
+        }
+        videoCapture = null
+        imageCapture = null
     }
 
     /**
@@ -440,10 +553,15 @@ class RecordingService : Service(), LifecycleOwner {
                 ContextCompat.getMainExecutor(this),
                 object : ImageCapture.OnImageSavedCallback {
                     override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
-                        Log.i(TAG, "Successfully snapped still photo during active video recording: ${photoFile.absolutePath}")
-                        com.example.camera.EmergencyPhotoCaptureController.onPhotoSaved(photoFile)
-                        storageRepository.refreshPhotoCount()
-                        onSaved(photoFile)
+                        Log.i(TAG, "Successfully snapped still photo during active video recording")
+                        sealScope.launch {
+                            val finalFile = sealQuietly(photoFile)
+                            withContext(Dispatchers.Main) {
+                                com.example.camera.EmergencyPhotoCaptureController.onPhotoSaved(finalFile)
+                                storageRepository.refreshPhotoCount()
+                                onSaved(finalFile)
+                            }
+                        }
                     }
 
                     override fun onError(exception: ImageCaptureException) {
@@ -483,13 +601,12 @@ class RecordingService : Service(), LifecycleOwner {
                 if ((totalElapsed / 1000) % 5L == 0L) {
                     val status = storageRepository.getStorageStatus()
                     if (status.quotaExceeded) {
-                        RecordingSessionController.updateState(
+                        endSessionWithError(
                             RecordingState.Error(
                                 RecordingErrorType.STORAGE_FULL,
                                 "Recording halted: Storage limit reached."
                             )
                         )
-                        stopRecordingSession("Storage quota reached")
                         break
                     }
                 }
@@ -551,34 +668,52 @@ class RecordingService : Service(), LifecycleOwner {
     private fun completeServiceTermination() {
         if (isTerminating) return
         isTerminating = true
+        durationTickerJob?.cancel()
 
+        releaseWakeLock()
+
+        // CameraX unbinding must happen on the main thread (we are on it).
         try {
-            wakeLock?.let {
-                if (it.isHeld) it.release()
-            }
+            cameraProvider?.let { unbindOwnUseCases(it) }
         } catch (_: Exception) {}
-        wakeLock = null
 
-        // Release camera asynchronously without blocking main thread
-        serviceScope.launch(Dispatchers.IO) {
-            try {
-                cameraProvider?.unbindAll()
-            } catch (_: Exception) {}
-        }
-
-        val totalDuration = System.currentTimeMillis() - sessionStartTimeMs
-        RecordingSessionController.updateState(
-            RecordingState.Completed(
-                sessionId = sessionId,
-                segmentsCount = currentSegmentIndex,
-                totalDurationMs = totalDuration.coerceAtLeast(0L)
-            )
+        val totalDuration = (System.currentTimeMillis() - sessionStartTimeMs).coerceAtLeast(0L)
+        val finalState: RecordingState = pendingError ?: RecordingState.Completed(
+            sessionId = sessionId,
+            segmentsCount = currentSegmentIndex,
+            totalDurationMs = totalDuration
         )
 
-        try {
-            stopForeground(STOP_FOREGROUND_REMOVE)
-        } catch (_: Exception) {}
-        stopSelf()
+        // Let in-flight vault sealing finish before the service goes away.
+        sealScope.launch {
+            val jobs = synchronized(sealJobs) { sealJobs.toList() }
+            jobs.joinAll()
+            withContext(Dispatchers.Main) {
+                RecordingSessionController.updateState(finalState)
+                try {
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                } catch (_: Exception) {}
+                stopSelf()
+            }
+        }
+    }
+
+    private fun sealInBackground(file: File) {
+        val job = sealScope.launch { sealQuietly(file) }
+        synchronized(sealJobs) {
+            sealJobs.removeAll { it.isCompleted }
+            sealJobs.add(job)
+        }
+    }
+
+    /** Seals [file] for the vault; returns the sealed file, or the original on failure. */
+    private fun sealQuietly(file: File): File {
+        return try {
+            storageRepository.sealMediaFile(file)
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to seal media file for the vault", e)
+            file
+        }
     }
 
     private fun buildNotification(contentText: String, elapsedMs: Long): Notification {
@@ -647,19 +782,14 @@ class RecordingService : Service(), LifecycleOwner {
         durationTickerJob?.cancel()
         serviceScope.cancel()
 
-        try {
-            wakeLock?.let {
-                if (it.isHeld) it.release()
-            }
-        } catch (_: Exception) {}
-        wakeLock = null
+        releaseWakeLock()
 
         try {
             activeRecording?.close()
             activeRecording = null
         } catch (_: Exception) {}
         try {
-            cameraProvider?.unbindAll()
+            cameraProvider?.let { unbindOwnUseCases(it) }
         } catch (_: Exception) {}
 
         if (activeInstance == this) {
@@ -671,27 +801,27 @@ class RecordingService : Service(), LifecycleOwner {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    private fun resolveQualitySelector(cameraInfo: androidx.camera.core.CameraInfo): QualitySelector {
-        return try {
-            val videoCapabilities = Recorder.getVideoCapabilities(cameraInfo)
-            val supported = videoCapabilities.getSupportedQualities(androidx.camera.core.DynamicRange.SDR)
-            if (supported.isNotEmpty()) {
-                val preferred = when (configuredVideoQuality) {
-                    com.example.camera.VideoQualityOption.UHD_4K -> Quality.UHD
-                    com.example.camera.VideoQualityOption.FHD_1080P -> Quality.FHD
-                    com.example.camera.VideoQualityOption.HD_720P -> Quality.HD
-                    com.example.camera.VideoQualityOption.SD_480P -> Quality.SD
-                    com.example.camera.VideoQualityOption.LOWEST -> Quality.LOWEST
-                }
-                val chosen = if (supported.contains(preferred)) preferred else supported.first()
-                QualitySelector.from(chosen)
-            } else {
-                QualitySelector.from(Quality.SD, FallbackStrategy.lowerQualityOrHigherThan(Quality.LOWEST))
-            }
-        } catch (e: Exception) {
-            Log.w(TAG, "Fallback to default QualitySelector", e)
-            QualitySelector.from(Quality.SD, FallbackStrategy.lowerQualityOrHigherThan(Quality.LOWEST))
+    /** Preferred quality first, then every lower supported quality; never silently goes higher. */
+    private fun qualityCandidates(cameraInfo: androidx.camera.core.CameraInfo): List<Quality> {
+        val ladder = listOf(Quality.UHD, Quality.FHD, Quality.HD, Quality.SD)
+        val preferred = when (configuredVideoQuality) {
+            com.example.camera.VideoQualityOption.UHD_4K -> Quality.UHD
+            com.example.camera.VideoQualityOption.FHD_1080P -> Quality.FHD
+            com.example.camera.VideoQualityOption.HD_720P -> Quality.HD
+            com.example.camera.VideoQualityOption.SD_480P -> Quality.SD
+            com.example.camera.VideoQualityOption.LOWEST -> Quality.LOWEST
         }
+        if (preferred == Quality.LOWEST) return listOf(Quality.LOWEST)
+        val supported = try {
+            Recorder.getVideoCapabilities(cameraInfo)
+                .getSupportedQualities(androidx.camera.core.DynamicRange.SDR)
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not query supported video qualities", e)
+            emptyList()
+        }
+        val fromPreferred = ladder.drop(ladder.indexOf(preferred))
+        val filtered = if (supported.isEmpty()) fromPreferred else fromPreferred.filter { it in supported }
+        return (filtered + Quality.LOWEST).distinct()
     }
 
     companion object {
@@ -706,6 +836,9 @@ class RecordingService : Service(), LifecycleOwner {
         const val EXTRA_AUDIO_ENABLED = "extra_audio_enabled"
         const val EXTRA_FACING = "extra_facing"
         const val EXTRA_REASON = "extra_reason"
+
+        private const val MAX_RECOVERY_ATTEMPTS = 3
+        private const val RECOVERY_RESET_AFTER_MS = 30_000L
 
         @Volatile
         var activeInstance: RecordingService? = null

@@ -18,10 +18,14 @@ import com.example.MainActivity
 import com.example.R
 import com.example.audio.EmergencyAudioRecordingController
 import com.example.data.datastore.PreferencesRepository
+import com.example.permissions.PermissionManager
 import com.example.storage.StorageRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
@@ -36,6 +40,11 @@ class EmergencyAudioService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
     private var tickerJob: Job? = null
     private var startTimeMs: Long = 0L
+    private var foregroundStarted = false
+    private var isStopping = false
+    @Volatile private var stealthNotifications = true
+    // Outlives serviceScope so the vault seal of the finished file can complete.
+    private val sealScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val preferencesRepository by lazy { PreferencesRepository(applicationContext) }
     private val storageRepository by lazy { StorageRepository(applicationContext, preferencesRepository) }
@@ -48,9 +57,22 @@ class EmergencyAudioService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val action = intent?.action ?: ACTION_START_AUDIO
+
+        // startForeground() first and unconditionally, before any early stopSelf().
+        if (!ensureForeground()) {
+            EmergencyAudioRecordingController.updateRecordingState(false)
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
         when (action) {
             ACTION_START_AUDIO -> {
-                startAudioRecording()
+                if (mediaRecorder != null) {
+                    Log.i(TAG, "START ignored: audio recording already active")
+                } else {
+                    isStopping = false
+                    startAudioRecording()
+                }
             }
             ACTION_STOP_AUDIO -> {
                 stopAudioRecording()
@@ -59,26 +81,30 @@ class EmergencyAudioService : Service() {
         return START_STICKY
     }
 
-    private fun startAudioRecording() {
-        // 1. Post initial foreground notification
-        val notification = buildNotification(isStealth = false, durationText = "00:00")
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                startForeground(
-                    NOTIFICATION_ID,
-                    notification,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
-                )
-            } else {
-                startForeground(NOTIFICATION_ID, notification)
-            }
+    private fun ensureForeground(): Boolean {
+        if (foregroundStarted) return true
+        if (!PermissionManager.hasAudioPermission(this)) {
+            Log.w(TAG, "RECORD_AUDIO permission missing; cannot run audio service")
+            return false
+        }
+        return try {
+            startForeground(
+                NOTIFICATION_ID,
+                buildNotification(isStealth = stealthNotifications, durationText = "00:00"),
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            )
+            foregroundStarted = true
+            true
         } catch (e: Exception) {
             Log.e(TAG, "Failed to start foreground audio service", e)
-            stopSelf()
-            return
+            false
         }
+    }
 
-        // 2. Acquire WakeLock
+    private fun startAudioRecording() {
+        // Acquire WakeLock (release any previous one first)
+        try { wakeLock?.let { if (it.isHeld) it.release() } } catch (_: Exception) {}
+        wakeLock = null
         try {
             val pm = getSystemService(POWER_SERVICE) as PowerManager
             wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "SilentGuard:AudioWakeLock").apply {
@@ -89,19 +115,21 @@ class EmergencyAudioService : Service() {
             Log.w(TAG, "WakeLock acquisition failed", e)
         }
 
-        // 3. Prepare target file and MediaRecorder
+        // Prepare target file and MediaRecorder
+        var recorder: MediaRecorder? = null
         try {
             val target = storageRepository.createEmergencyAudioFile()
             currentAudioFile = target
 
-            val recorder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val created = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 MediaRecorder(this)
             } else {
                 @Suppress("DEPRECATION")
                 MediaRecorder()
             }
+            recorder = created
 
-            recorder.apply {
+            created.apply {
                 setAudioSource(MediaRecorder.AudioSource.MIC)
                 setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
                 setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
@@ -111,7 +139,7 @@ class EmergencyAudioService : Service() {
                 prepare()
                 start()
             }
-            mediaRecorder = recorder
+            mediaRecorder = created
             startTimeMs = android.os.SystemClock.elapsedRealtime()
 
             EmergencyAudioRecordingController.updateRecordingState(true)
@@ -119,59 +147,87 @@ class EmergencyAudioService : Service() {
             // Start duration ticker
             tickerJob?.cancel()
             tickerJob = serviceScope.launch {
-                val stealth = preferencesRepository.userSettingsFlow.first().stealthNotificationMode
+                stealthNotifications = preferencesRepository.userSettingsFlow.first().stealthNotificationMode
                 while (isActive) {
                     val elapsedSec = (android.os.SystemClock.elapsedRealtime() - startTimeMs) / 1000L
                     EmergencyAudioRecordingController.updateDuration(elapsedSec)
                     val mins = elapsedSec / 60
                     val secs = elapsedSec % 60
                     val formatted = String.format(java.util.Locale.US, "%02d:%02d", mins, secs)
-                    notificationManager.notify(NOTIFICATION_ID, buildNotification(stealth, formatted))
+                    notificationManager.notify(NOTIFICATION_ID, buildNotification(stealthNotifications, formatted))
                     delay(1000L)
                 }
             }
 
-            Log.i(TAG, "Emergency Audio Recording started successfully: ${target.name}")
+            Log.i(TAG, "Emergency Audio Recording started successfully")
         } catch (e: Exception) {
             Log.e(TAG, "Failed to start MediaRecorder", e)
+            // Release the local recorder so the microphone is not left held.
+            try { recorder?.release() } catch (_: Exception) {}
+            mediaRecorder = null
+            try { currentAudioFile?.delete() } catch (_: Exception) {}
+            currentAudioFile = null
             stopAudioRecording()
         }
     }
 
     private fun stopAudioRecording() {
+        if (isStopping) return
+        isStopping = true
         tickerJob?.cancel()
         tickerJob = null
 
-        try {
-            mediaRecorder?.apply {
-                stop()
-                release()
-            }
-        } catch (e: Exception) {
-            Log.w(TAG, "Exception while stopping MediaRecorder", e)
-        }
+        val recorder = mediaRecorder
         mediaRecorder = null
-
-        currentAudioFile?.let { file ->
-            if (file.exists() && file.length() > 0) {
-                EmergencyAudioRecordingController.onAudioSaved(file)
-            } else {
-                file.delete()
+        var stoppedCleanly = false
+        if (recorder != null) {
+            try {
+                recorder.stop()
+                stoppedCleanly = true
+            } catch (e: Exception) {
+                Log.w(TAG, "Exception while stopping MediaRecorder", e)
+            } finally {
+                try { recorder.release() } catch (_: Exception) {}
             }
         }
 
-        wakeLock?.let {
-            if (it.isHeld) it.release()
-        }
+        val file = currentAudioFile
+        currentAudioFile = null
+        val hasData = stoppedCleanly && file != null && file.exists() && file.length() > 0
+
+        try { wakeLock?.let { if (it.isHeld) it.release() } } catch (_: Exception) {}
         wakeLock = null
 
         EmergencyAudioRecordingController.updateRecordingState(false)
-        stopForeground(STOP_FOREGROUND_REMOVE)
+
+        if (hasData && file != null) {
+            sealScope.launch {
+                val finalFile = try {
+                    storageRepository.sealMediaFile(file)
+                } catch (e: Exception) {
+                    Log.w(TAG, "Failed to seal emergency audio for the vault", e)
+                    file
+                }
+                withContext(Dispatchers.Main) {
+                    EmergencyAudioRecordingController.onAudioSaved(finalFile)
+                    finishService()
+                }
+            }
+        } else {
+            try { file?.delete() } catch (_: Exception) {}
+            finishService()
+        }
+    }
+
+    private fun finishService() {
+        try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Exception) {}
         stopSelf()
     }
 
     override fun onDestroy() {
         stopAudioRecording()
+        serviceScope.cancel()
+        foregroundStarted = false
         super.onDestroy()
     }
 
@@ -199,8 +255,8 @@ class EmergencyAudioService : Service() {
         )
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("System Service")
-            .setContentText("Running in background")
+            .setContentTitle(if (isStealth) "System Service" else "Silent Guard")
+            .setContentText(if (isStealth) "Running in background" else "Recording audio \u2022 $durationText")
             .setSmallIcon(R.drawable.ic_transparent)
             .setContentIntent(openPendingIntent)
             .setOngoing(true)
@@ -208,6 +264,7 @@ class EmergencyAudioService : Service() {
             .setVisibility(NotificationCompat.VISIBILITY_SECRET)
             .setShowWhen(false)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .addAction(android.R.drawable.ic_media_pause, "Stop", stopPendingIntent)
             .build()
     }
 

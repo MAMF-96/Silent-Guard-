@@ -48,9 +48,17 @@
     <string name="trigger_notif_desc">Listening for emergency sequence (e.g. 3x volume clicks)</string>
     <string name="trigger_notif_desc_disguised">Sound optimization service running</string>
     <string name="accessibility_service_description">Allows Silent Guard to detect hardware volume button press sequences even when the screen is locked or in other apps to immediately trigger safety alerts and background video recording.</string>
+    <string name="accessibility_service_label">Silent Guard volume key trigger</string>
+    <string name="trigger_fallback_channel_name">Pending actions</string>
+    <string name="trigger_fallback_channel_desc">Asks you to tap when a background action could not start on its own</string>
+    <string name="trigger_fallback_title">Tap to continue</string>
+    <string name="trigger_fallback_text">Tap to finish the action you started.</string>
+    <string name="background_setup_accessibility_title">Background volume-key trigger</string>
+    <string name="background_setup_accessibility_desc">Enable the Silent Guard accessibility service so your volume-key sequence works while the app is closed or the screen is locked. It only reads volume key presses and never consumes them.</string>
+    <string name="background_setup_battery_title">Battery optimization</string>
+    <string name="background_setup_battery_desc">Allow Silent Guard to run unrestricted so the system does not stop the trigger in the background.</string>
     <string name="emergency_alert_title">EMERGENCY ALERT TRIGGERED</string>
     <string name="emergency_alert_desc">Silent Guard emergency protocol initiated via hardware key sequence.</string>
-    <string name="emergency_default_sos_msg">EMERGENCY ALERT: I triggered my Silent Guard emergency alert. Please check on me immediately!</string>
     <string name="tile_record_label">Stealth Record</string>
     <string name="tile_record_recording">Recording…</string>
 </resources>

@@ -10,6 +10,7 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.Typeface
+import android.media.ExifInterface
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
@@ -212,8 +213,11 @@ object MediaProcessor {
             } catch (_: Exception) {}
             try {
                 muxer?.stop()
-                muxer?.release()
-            } catch (_: Exception) {}
+            } catch (_: Exception) {
+                // stop() throws if the muxer never started or wrote no samples
+            } finally {
+                try { muxer?.release() } catch (_: Exception) {}
+            }
         }
     }
 
@@ -307,8 +311,11 @@ object MediaProcessor {
             } catch (_: Exception) {}
             try {
                 muxer?.stop()
-                muxer?.release()
-            } catch (_: Exception) {}
+            } catch (_: Exception) {
+                // stop() throws if the muxer never started or wrote no samples
+            } finally {
+                try { muxer?.release() } catch (_: Exception) {}
+            }
         }
     }
 
@@ -326,6 +333,16 @@ object MediaProcessor {
 
         try {
             var bitmap = BitmapFactory.decodeFile(sourceFile.absolutePath) ?: return@withContext false
+
+            // 0. Bake the EXIF orientation into the pixels so edits are not applied to a sideways image
+            val exifMatrix = readExifMatrix(sourceFile)
+            if (exifMatrix != null) {
+                val oriented = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, exifMatrix, true)
+                if (oriented != bitmap) {
+                    bitmap.recycle()
+                    bitmap = oriented
+                }
+            }
 
             // 1. Apply Aspect Ratio Crop if requested
             if (options.cropRatio.ratio != null) {
@@ -517,6 +534,37 @@ object MediaProcessor {
                 outputFile.delete()
             }
             false
+        }
+    }
+
+    /** Returns a matrix that applies the file's EXIF orientation, or null when no transform is needed. */
+    private fun readExifMatrix(file: File): Matrix? {
+        return try {
+            val orientation = ExifInterface(file.absolutePath).getAttributeInt(
+                ExifInterface.TAG_ORIENTATION,
+                ExifInterface.ORIENTATION_NORMAL
+            )
+            val m = Matrix()
+            when (orientation) {
+                ExifInterface.ORIENTATION_ROTATE_90 -> m.postRotate(90f)
+                ExifInterface.ORIENTATION_ROTATE_180 -> m.postRotate(180f)
+                ExifInterface.ORIENTATION_ROTATE_270 -> m.postRotate(270f)
+                ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> m.postScale(-1f, 1f)
+                ExifInterface.ORIENTATION_FLIP_VERTICAL -> m.postScale(1f, -1f)
+                ExifInterface.ORIENTATION_TRANSPOSE -> {
+                    m.postRotate(90f)
+                    m.postScale(-1f, 1f)
+                }
+                ExifInterface.ORIENTATION_TRANSVERSE -> {
+                    m.postRotate(270f)
+                    m.postScale(-1f, 1f)
+                }
+                else -> return null
+            }
+            m
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not read EXIF orientation", e)
+            null
         }
     }
 }

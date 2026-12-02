@@ -10,6 +10,7 @@ import androidx.camera.core.CameraSelector
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
+import com.example.recording.awaitFuture
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -164,9 +165,7 @@ fun CameraScreen(
         }
 
         try {
-            val provider = withContext(Dispatchers.Main) {
-                ProcessCameraProvider.getInstance(context).get()
-            }
+            val provider = ProcessCameraProvider.getInstance(context).awaitFuture(context)
             cameraProviderRef = provider
 
             val currentLens = selectedLens!!

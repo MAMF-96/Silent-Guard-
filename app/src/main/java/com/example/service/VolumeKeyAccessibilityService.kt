@@ -1,0 +1,88 @@
+package com.example.service
+
+import android.accessibilityservice.AccessibilityService
+import android.content.Intent
+import android.util.Log
+import android.view.KeyEvent
+import android.view.accessibility.AccessibilityEvent
+import com.example.data.datastore.PreferencesRepository
+import com.example.trigger.HardwareKeyStep
+import com.example.trigger.HardwareTriggerController
+
+/**
+ * The single, reliable source of hardware volume key presses while the app is in the
+ * background or the screen is locked. Receives the real KeyEvent (one per press) through
+ * key-event filtering, feeds the sequence detector on ACTION_UP, and always returns false so
+ * the system still changes the volume normally. It never touches any stream volume.
+ */
+class VolumeKeyAccessibilityService : AccessibilityService() {
+
+    private var preferencesRepository: PreferencesRepository? = null
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        val repo = PreferencesRepository(applicationContext)
+        preferencesRepository = repo
+        HardwareTriggerController.setAccessibilityActive(true)
+        try {
+            HardwareTriggerController.ensureConfigured(applicationContext, repo)
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Could not configure trigger detectors", e)
+        }
+        Log.i(TAG, "Volume key accessibility service connected")
+    }
+
+    override fun onKeyEvent(event: KeyEvent): Boolean {
+        val step = when (event.keyCode) {
+            KeyEvent.KEYCODE_VOLUME_UP -> HardwareKeyStep.UP
+            KeyEvent.KEYCODE_VOLUME_DOWN -> HardwareKeyStep.DOWN
+            else -> return false
+        }
+        if (event.action != KeyEvent.ACTION_UP || event.repeatCount != 0 || event.isCanceled) {
+            return false
+        }
+        // A held key (volume ramp) is not a tap.
+        if (event.eventTime - event.downTime > MAX_TAP_DURATION_MS) {
+            return false
+        }
+        val repo = preferencesRepository ?: PreferencesRepository(applicationContext).also {
+            preferencesRepository = it
+        }
+        try {
+            if (repo.isHardwareTriggerEnabledFast()) {
+                HardwareTriggerController.onHardwareKeyPressed(
+                    context = applicationContext,
+                    step = step,
+                    preferencesRepository = repo
+                )
+            }
+        } catch (e: RuntimeException) {
+            Log.e(TAG, "Failed processing volume key step", e)
+        }
+        // Never consume: volume keys must keep working normally.
+        return false
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        // Not used: this service only filters key events.
+    }
+
+    override fun onInterrupt() {
+        // Nothing to interrupt.
+    }
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        HardwareTriggerController.setAccessibilityActive(false)
+        return super.onUnbind(intent)
+    }
+
+    override fun onDestroy() {
+        HardwareTriggerController.setAccessibilityActive(false)
+        super.onDestroy()
+    }
+
+    companion object {
+        private const val TAG = "VolumeKeyA11yService"
+        private const val MAX_TAP_DURATION_MS = 400L
+    }
+}

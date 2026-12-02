@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.media.MediaPlayer
 import android.net.Uri
+import android.util.LruCache
 import android.widget.Toast
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -59,7 +60,11 @@ class VaultViewModel(
     val playingAudioId: StateFlow<String?> = _playingAudioId.asStateFlow()
 
     private var mediaPlayer: MediaPlayer? = null
-    private val thumbnailCache = mutableMapOf<String, Bitmap>()
+    private val thumbnailCache = object : LruCache<String, Bitmap>(
+        (Runtime.getRuntime().maxMemory() / 16L).coerceIn(1L shl 20, Int.MAX_VALUE.toLong()).toInt()
+    ) {
+        override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
+    }
 
     init {
         loadVault()
@@ -149,11 +154,13 @@ class VaultViewModel(
         val targets = _recordings.value.filter { _selectedIds.value.contains(it.id) }
         if (targets.isEmpty()) return
 
-        try {
-            val shareIntent = storageRepository.getBatchShareIntent(targets)
-            context.startActivity(android.content.Intent.createChooser(shareIntent, "Share ${targets.size} Vault Items"))
-        } catch (e: Exception) {
-            Toast.makeText(context, "Could not share items: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
+        viewModelScope.launch {
+            try {
+                val shareIntent = storageRepository.buildBatchShareIntent(targets)
+                context.startActivity(android.content.Intent.createChooser(shareIntent, "Share ${targets.size} Vault Items"))
+            } catch (e: Exception) {
+                Toast.makeText(context, "Could not share items: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
+            }
         }
     }
 
@@ -178,20 +185,23 @@ class VaultViewModel(
             return
         }
         stopAudioPlayback()
-        try {
-            val mp = MediaPlayer().apply {
-                setDataSource(context, Uri.fromFile(recording.file))
-                prepare()
-                start()
-                setOnCompletionListener {
-                    _playingAudioId.value = null
+        viewModelScope.launch {
+            try {
+                val plain = storageRepository.plaintextFile(recording.file)
+                val mp = MediaPlayer().apply {
+                    setDataSource(context, Uri.fromFile(plain))
+                    prepare()
+                    start()
+                    setOnCompletionListener {
+                        _playingAudioId.value = null
+                    }
                 }
+                mediaPlayer = mp
+                _playingAudioId.value = recording.id
+            } catch (e: Exception) {
+                Toast.makeText(context, "Error playing audio: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
+                _playingAudioId.value = null
             }
-            mediaPlayer = mp
-            _playingAudioId.value = recording.id
-        } catch (e: Exception) {
-            Toast.makeText(context, "Error playing audio: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
-            _playingAudioId.value = null
         }
     }
 
@@ -205,10 +215,10 @@ class VaultViewModel(
     }
 
     suspend fun getThumbnail(recording: RecordingSegment): Bitmap? {
-        thumbnailCache[recording.id]?.let { return it }
+        thumbnailCache.get(recording.id)?.let { return it }
         val bmp = storageRepository.getThumbnail(recording.file)
         if (bmp != null) {
-            thumbnailCache[recording.id] = bmp
+            thumbnailCache.put(recording.id, bmp)
         }
         return bmp
     }
@@ -227,11 +237,13 @@ class VaultViewModel(
     }
 
     fun shareRecording(context: Context, recording: RecordingSegment) {
-        try {
-            val shareIntent = storageRepository.getShareIntent(recording)
-            context.startActivity(android.content.Intent.createChooser(shareIntent, "Share Safety Recording"))
-        } catch (e: Exception) {
-            Toast.makeText(context, "Could not open share sheet: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
+        viewModelScope.launch {
+            try {
+                val shareIntent = storageRepository.buildShareIntent(recording)
+                context.startActivity(android.content.Intent.createChooser(shareIntent, "Share Safety Recording"))
+            } catch (e: Exception) {
+                Toast.makeText(context, "Could not open share sheet: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
+            }
         }
     }
 
@@ -240,11 +252,13 @@ class VaultViewModel(
             togglePlayAudio(context, recording)
             return
         }
-        try {
-            val playIntent = storageRepository.getPlayIntent(recording)
-            context.startActivity(playIntent)
-        } catch (e: Exception) {
-            Toast.makeText(context, "No media player application found", Toast.LENGTH_SHORT).show()
+        viewModelScope.launch {
+            try {
+                val playIntent = storageRepository.buildPlayIntent(recording)
+                context.startActivity(playIntent)
+            } catch (e: Exception) {
+                Toast.makeText(context, "No media player application found", Toast.LENGTH_SHORT).show()
+            }
         }
     }
 
@@ -267,5 +281,6 @@ class VaultViewModel(
     override fun onCleared() {
         super.onCleared()
         stopAudioPlayback()
+        thumbnailCache.evictAll()
     }
 }

@@ -82,6 +82,7 @@ fun DashboardScreen(
     val storageStatus by viewModel.storageStatus.collectAsState()
     val batteryPct by viewModel.batteryPercentage.collectAsState()
     val settings by viewModel.userSettings.collectAsState()
+    val isDecoyMode by com.example.security.AppSecurityManager.isDecoyMode.collectAsState()
 
     val isRecording = recordingState is RecordingState.Active
     val activeState = recordingState as? RecordingState.Active
@@ -201,7 +202,8 @@ fun DashboardScreen(
         }
 
         // System Telemetry Card
-        val vaultPercent = storageStatus?.let { (it.usedPercentageOfQuota * 100).toInt() } ?: 0
+        // S9: in decoy mode never reveal real vault usage or item counts.
+        val vaultPercent = if (isDecoyMode) 0 else storageStatus?.let { (it.usedPercentageOfQuota * 100).toInt() } ?: 0
         StatusCard(
             isRecording = isRecording,
             batteryPercentage = batteryPct,
@@ -218,7 +220,7 @@ fun DashboardScreen(
 
         // Live Vault photo count observed directly from repository so badge decrements/clears when deleted
         val liveVaultPhotoCount by viewModel.vaultPhotoCount.collectAsState()
-        val capturedPhotoCount = liveVaultPhotoCount
+        val capturedPhotoCount = if (isDecoyMode) 0 else liveVaultPhotoCount
 
         // Dismissible Error message if present
         if (recordingState is RecordingState.Error) {
@@ -570,25 +572,6 @@ fun DashboardScreen(
             ) {
                 Text(
                     text = "VAULT",
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-
-            FilledTonalButton(
-                onClick = { viewModel.triggerEmergencySOS() },
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("dashboard_sos_button"),
-                colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = RedEmergency.copy(alpha = 0.15f),
-                    contentColor = RedEmergency
-                ),
-                shape = RoundedCornerShape(10.dp)
-            ) {
-                Text(
-                    text = "SILENT SOS",
                     fontFamily = FontFamily.Monospace,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold

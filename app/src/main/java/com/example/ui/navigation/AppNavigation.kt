@@ -17,11 +17,9 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -30,6 +28,10 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.security.AppSecurityManager
 import com.example.ui.screens.CameraScreen
 import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.SettingsScreen
@@ -66,7 +68,21 @@ fun AppNavigation(
     }
 
     val settings by mainViewModel.userSettings.collectAsState()
-    var isVaultUnlockedSession by remember { mutableStateOf(false) }
+    // S6: the vault-only unlock lives in AppSecurityManager so it is reset whenever the app goes to
+    // the background (MainActivity.onStop -> AppSecurityManager.onAppBackgrounded()).
+    val isVaultUnlockedSession by AppSecurityManager.isVaultSessionUnlocked.collectAsState()
+
+    // Belt and braces: also reset the vault session when this host lifecycle stops.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) {
+                AppSecurityManager.onAppBackgrounded()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -83,7 +99,7 @@ fun AppNavigation(
                         selected = isSelected,
                         onClick = {
                             if (screen != ScreenDestination.VAULT && currentScreen == ScreenDestination.VAULT) {
-                                isVaultUnlockedSession = false
+                                AppSecurityManager.setVaultSessionUnlocked(false)
                             }
                             mainViewModel.selectScreen(screen)
                         },
@@ -130,7 +146,7 @@ fun AppNavigation(
                 if (settings.appLockEnabled && settings.lockVaultOnly && (settings.pinCodeHash.isNotBlank() || settings.biometricUnlockEnabled) && !isVaultUnlockedSession) {
                     com.example.ui.screens.AppLockScreen(
                         userSettings = settings,
-                        onUnlockSuccess = { isVaultUnlockedSession = true },
+                        onUnlockSuccess = { AppSecurityManager.setVaultSessionUnlocked(true) },
                         modifier = Modifier.padding(innerPadding)
                     )
                 } else {

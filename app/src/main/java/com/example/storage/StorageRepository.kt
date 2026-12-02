@@ -4,9 +4,9 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.net.Uri
-import android.os.Build
 import android.os.Environment
 import android.os.StatFs
 import android.provider.MediaStore
@@ -21,7 +21,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.ByteArrayOutputStream
 import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.IOException
+import java.io.OutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -29,8 +33,22 @@ import java.util.UUID
 
 class StorageRepository(
     private val context: Context,
-    private val preferencesRepository: PreferencesRepository
+    private val preferencesRepository: PreferencesRepository,
+    private val keyProvider: VaultKeyProvider = AndroidKeystoreKeyProvider()
 ) {
+    private val exportRegistry by lazy { ExportRegistry(context) }
+
+    /** Decrypted copies for in-app viewing/editing. Wiped by [clearPlaintextCache]. */
+    private val plainDir: File
+        get() = File(context.cacheDir, "vault_plain").also { it.mkdirs() }
+
+    /**
+     * Decrypted copies handed to other apps (share/view intents). Lives under the
+     * FileProvider-exposed "vault_thumbnails/" cache path.
+     */
+    private val shareDir: File
+        get() = File(thumbnailDir, "share").also { it.mkdirs() }
+
     private val _vaultPhotoCount = MutableStateFlow(0)
     val vaultPhotoCountFlow: StateFlow<Int> = _vaultPhotoCount.asStateFlow()
 
@@ -204,6 +222,16 @@ class StorageRepository(
 
         var durationMs = 0L
         var hasAudio = false
+        if (SealedFormat.isSealed(file)) {
+            try {
+                val meta = FileInputStream(file).use { SealedFormat.readMeta(it, keyProvider.getOrCreateKey()) }
+                durationMs = meta.durationMs
+                hasAudio = meta.hasAudio || file.name.endsWith(".m4a")
+            } catch (e: Exception) {
+                Log.w(TAG, "Could not read sealed metadata", e)
+            }
+            return buildVideoAudioSegment(file, durationMs, hasAudio)
+        }
         val retriever = MediaMetadataRetriever()
         try {
             retriever.setDataSource(file.absolutePath)
@@ -219,6 +247,10 @@ class StorageRepository(
             } catch (_: Exception) {}
         }
 
+        return buildVideoAudioSegment(file, durationMs, hasAudio)
+    }
+
+    private fun buildVideoAudioSegment(file: File, durationMs: Long, hasAudio: Boolean): RecordingSegment {
         val isAudio = file.name.endsWith(".m4a")
         val parts = file.nameWithoutExtension.split("_")
         val segmentIdx = if (parts.size >= 3) parts.last().toIntOrNull() ?: 1 else 1
@@ -237,33 +269,175 @@ class StorageRepository(
     }
 
     /**
-     * Extracts and caches a video or photo thumbnail bitmap (audio returns null).
+     * Returns a small (about 256px) thumbnail for a video or photo; audio returns null.
+     * Sealed files carry an encrypted thumbnail, so nothing is decrypted in full.
      */
     suspend fun getThumbnail(file: File): Bitmap? = withContext(Dispatchers.IO) {
         if (file.name.endsWith(".m4a")) {
             return@withContext null
         }
-        if (file.name.endsWith(".jpg")) {
-            return@withContext try {
-                android.graphics.BitmapFactory.decodeFile(file.absolutePath)
-            } catch (e: Exception) {
-                Log.w(TAG, "Failed to decode photo thumbnail for ${file.name}", e)
-                null
-            }
-        }
-
-        val retriever = MediaMetadataRetriever()
         try {
-            retriever.setDataSource(file.absolutePath)
-            retriever.getFrameAtTime(1000000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-                ?: retriever.getFrameAtTime()
+            if (SealedFormat.isSealed(file)) {
+                val bytes = FileInputStream(file).use {
+                    SealedFormat.readThumbnail(it, keyProvider.getOrCreateKey())
+                } ?: return@withContext null
+                return@withContext BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            }
+            createThumbnail(file)
         } catch (e: Exception) {
-            Log.w(TAG, "Failed to extract thumbnail for ${file.name}", e)
+            Log.w(TAG, "Failed to extract thumbnail", e)
+            null
+        }
+    }
+
+    private fun createThumbnail(plain: File): Bitmap? {
+        if (plain.name.endsWith(".jpg", ignoreCase = true)) {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(plain.absolutePath, bounds)
+            val maxDim = maxOf(bounds.outWidth, bounds.outHeight)
+            if (maxDim <= 0) return null
+            var sample = 1
+            while (maxDim / (sample * 2) >= THUMB_PX) sample *= 2
+            val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+            return BitmapFactory.decodeFile(plain.absolutePath, opts)
+        }
+        if (!plain.name.endsWith(".mp4", ignoreCase = true)) return null
+        val retriever = MediaMetadataRetriever()
+        return try {
+            retriever.setDataSource(plain.absolutePath)
+            retriever.getScaledFrameAtTime(1_000_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, THUMB_PX, THUMB_PX)
+                ?: retriever.getScaledFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, THUMB_PX, THUMB_PX)
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to extract video frame", e)
             null
         } finally {
             try {
                 retriever.release()
-            } catch (_: Exception) {}
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------------------------
+    // Encryption at rest
+    // ---------------------------------------------------------------------------------
+
+    /** True when [file] is stored encrypted by [sealMediaFile]. */
+    fun isSealed(file: File): Boolean = SealedFormat.isSealed(file)
+
+    /**
+     * Encrypts a finished media file in place (AES-256-GCM, key in Android Keystore).
+     * Blocking: call from a background thread. No-op when already sealed or missing.
+     * The returned file has the same path; on failure the original plaintext file is kept.
+     */
+    fun sealMediaFile(file: File): File {
+        if (!file.isFile || SealedFormat.isSealed(file)) return file
+        val tmp = File(file.parentFile, file.name + ".sealing")
+        try {
+            val key = keyProvider.getOrCreateKey()
+            var durationMs = 0L
+            var hasAudio = file.name.endsWith(".m4a", ignoreCase = true)
+            if (!file.name.endsWith(".jpg", ignoreCase = true)) {
+                val retriever = MediaMetadataRetriever()
+                try {
+                    retriever.setDataSource(file.absolutePath)
+                    durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                    hasAudio = hasAudio ||
+                        retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO).equals("yes", ignoreCase = true)
+                } catch (_: Exception) {
+                } finally {
+                    try {
+                        retriever.release()
+                    } catch (_: Exception) {
+                    }
+                }
+            }
+            val thumbBytes: ByteArray? = try {
+                createThumbnail(file)?.let { bmp ->
+                    val baos = ByteArrayOutputStream()
+                    bmp.compress(Bitmap.CompressFormat.JPEG, 70, baos)
+                    bmp.recycle()
+                    baos.toByteArray()
+                }
+            } catch (_: Exception) {
+                null
+            }
+            val lastModified = file.lastModified()
+            FileInputStream(file).use { input ->
+                FileOutputStream(tmp).use { out ->
+                    SealedFormat.seal(input, out, key, SealedMeta(durationMs, hasAudio), thumbBytes)
+                    out.fd.sync()
+                }
+            }
+            tmp.setLastModified(lastModified)
+            if (!tmp.renameTo(file)) {
+                throw IOException("rename failed")
+            }
+            File(plainDir, file.name).delete()
+        } catch (e: Exception) {
+            Log.w(TAG, "Sealing failed; file left unencrypted", e)
+            tmp.delete()
+        }
+        return file
+    }
+
+    /**
+     * Returns a readable plaintext file for [file]: the file itself when unsealed, otherwise a
+     * decrypted copy in the private plaintext cache. Blocking.
+     */
+    @Throws(IOException::class)
+    fun plaintextFileBlocking(file: File): File = decryptedCopy(file, plainDir)
+
+    suspend fun plaintextFile(file: File): File = withContext(Dispatchers.IO) { plaintextFileBlocking(file) }
+
+    private fun decryptedCopy(file: File, dir: File): File {
+        if (!SealedFormat.isSealed(file)) return file
+        synchronized(PLAIN_LOCK) {
+            dir.mkdirs()
+            val dest = File(dir, file.name)
+            if (dest.isFile && dest.length() > 0L) {
+                dest.setLastModified(System.currentTimeMillis())
+                return dest
+            }
+            val part = File(dir, file.name + ".part")
+            try {
+                FileInputStream(file).use { input ->
+                    FileOutputStream(part).use { out ->
+                        SealedFormat.unseal(input, out, keyProvider.getOrCreateKey())
+                    }
+                }
+                if (!part.renameTo(dest)) throw IOException("rename failed")
+            } catch (e: Exception) {
+                part.delete()
+                throw if (e is IOException) e else IOException("Decryption failed", e)
+            }
+            return dest
+        }
+    }
+
+    /**
+     * Deletes decrypted copies. Call when the app backgrounds or locks.
+     * With [keepRecentShares] copies handed to other apps in the last few minutes survive so
+     * a share/open that just launched can still read them.
+     */
+    fun clearPlaintextCache(keepRecentShares: Boolean = false) {
+        synchronized(PLAIN_LOCK) {
+            plainDir.deleteRecursively()
+            context.cacheDir.listFiles { f -> f.isFile && f.name.startsWith("EXPORT_") }?.forEach { it.delete() }
+            val now = System.currentTimeMillis()
+            File(thumbnailDir, "share").listFiles()?.forEach {
+                if (!keepRecentShares || now - it.lastModified() > SHARE_GRACE_MS) it.deleteRecursively()
+            }
+        }
+    }
+
+    private fun copyPlainTo(file: File, out: OutputStream) {
+        FileInputStream(file).use { input ->
+            if (SealedFormat.isSealed(file)) {
+                SealedFormat.unseal(input, out, keyProvider.getOrCreateKey())
+            } else {
+                input.copyTo(out)
+            }
         }
     }
 
@@ -273,6 +447,8 @@ class StorageRepository(
             if (file.exists() && file.canonicalPath.startsWith(vaultDir.canonicalPath)) {
                 val deleted = file.delete()
                 if (deleted) {
+                    File(plainDir, file.name).delete()
+                    File(thumbnailDir, "share/${file.name}").delete()
                     refreshPhotoCount()
                 }
                 deleted
@@ -287,66 +463,77 @@ class StorageRepository(
 
     /**
      * Exports video, photo, or audio to public storage directory using MediaStore.
+     * Sealed files are decrypted on the fly; the exported copy is plaintext by design.
      */
-    suspend fun exportToPublicStorage(recording: RecordingSegment): Uri? = withContext(Dispatchers.IO) {
-        val resolver = context.contentResolver
-        val isPhoto = recording.fileName.endsWith(".jpg")
-        val isAudio = recording.fileName.endsWith(".m4a")
-        val mime = if (isPhoto) "image/jpeg" else if (isAudio) "audio/mp4" else "video/mp4"
-        val folder = if (isPhoto) {
-            Environment.DIRECTORY_PICTURES + "/SilentGuard"
-        } else if (isAudio) {
-            Environment.DIRECTORY_MUSIC + "/SilentGuard"
-        } else {
-            Environment.DIRECTORY_MOVIES + "/SilentGuard"
-        }
-        val uriBase = if (isPhoto) {
-            MediaStore.Images.Media.EXTERNAL_CONTENT_URI
-        } else if (isAudio) {
-            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
-        } else {
-            MediaStore.Video.Media.EXTERNAL_CONTENT_URI
-        }
+    suspend fun exportToPublicStorage(recording: RecordingSegment): Uri? =
+        exportFile(recording.file, recording.fileName) { out -> copyPlainTo(recording.file, out) }
 
-        val contentValues = ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, recording.fileName)
-            put(MediaStore.MediaColumns.MIME_TYPE, mime)
-            put(MediaStore.MediaColumns.RELATIVE_PATH, folder)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+    private suspend fun exportFile(source: File, displayName: String, writer: (OutputStream) -> Unit): Uri? =
+        withContext(Dispatchers.IO) {
+            val resolver = context.contentResolver
+            val isPhoto = displayName.endsWith(".jpg", ignoreCase = true)
+            val isAudio = displayName.endsWith(".m4a", ignoreCase = true)
+            val mime = if (isPhoto) "image/jpeg" else if (isAudio) "audio/mp4" else "video/mp4"
+            val folder = if (isPhoto) {
+                Environment.DIRECTORY_PICTURES + "/SilentGuard"
+            } else if (isAudio) {
+                Environment.DIRECTORY_MUSIC + "/SilentGuard"
+            } else {
+                Environment.DIRECTORY_MOVIES + "/SilentGuard"
+            }
+            val uriBase = if (isPhoto) {
+                MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+            } else if (isAudio) {
+                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+            } else {
+                MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+            }
+
+            val contentValues = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
+                put(MediaStore.MediaColumns.MIME_TYPE, mime)
+                put(MediaStore.MediaColumns.RELATIVE_PATH, folder)
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
             }
-        }
 
-        val uri = resolver.insert(uriBase, contentValues) ?: return@withContext null
-        try {
-            resolver.openOutputStream(uri)?.use { out ->
-                FileInputStream(recording.file).use { input ->
-                    input.copyTo(out)
-                }
-            }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val uri = resolver.insert(uriBase, contentValues) ?: return@withContext null
+            exportRegistry.record(uri)
+            try {
+                resolver.openOutputStream(uri)?.use { out -> writer(out) }
+                    ?: throw IOException("No output stream")
                 contentValues.clear()
                 contentValues.put(MediaStore.MediaColumns.IS_PENDING, 0)
                 resolver.update(uri, contentValues, null, null)
+                uri
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to export recording", e)
+                resolver.delete(uri, null, null)
+                null
             }
-            uri
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to export recording", e)
-            resolver.delete(uri, null, null)
-            null
         }
-    }
 
+    /** Blocking when the file is sealed (decrypts a temporary copy); prefer [buildShareIntent]. */
     fun getShareIntent(recording: RecordingSegment): Intent {
         return getShareIntentForFile(recording.file)
     }
 
+    suspend fun buildShareIntent(recording: RecordingSegment): Intent =
+        withContext(Dispatchers.IO) { getShareIntentForFile(recording.file) }
+
+    suspend fun buildBatchShareIntent(recordings: List<RecordingSegment>): Intent =
+        withContext(Dispatchers.IO) { getBatchShareIntent(recordings) }
+
+    suspend fun buildPlayIntent(recording: RecordingSegment): Intent =
+        withContext(Dispatchers.IO) { getPlayIntent(recording) }
+
+    private fun shareUri(file: File): Uri = FileProvider.getUriForFile(
+        context,
+        "${context.packageName}.fileprovider",
+        decryptedCopy(file, shareDir)
+    )
+
     fun getShareIntentForFile(file: File): Intent {
-        val uri = FileProvider.getUriForFile(
-            context,
-            "${context.packageName}.fileprovider",
-            file
-        )
+        val uri = shareUri(file)
         val isPhoto = file.name.endsWith(".jpg", ignoreCase = true)
         val isAudio = file.name.endsWith(".m4a", ignoreCase = true)
         val mime = if (isPhoto) "image/jpeg" else if (isAudio) "audio/mp4" else "video/mp4"
@@ -360,54 +547,8 @@ class StorageRepository(
     /**
      * Exports any file (such as newly edited media) to public media storage.
      */
-    suspend fun exportCustomFileToPublicStorage(file: File): Uri? = withContext(Dispatchers.IO) {
-        val resolver = context.contentResolver
-        val isPhoto = file.name.endsWith(".jpg", ignoreCase = true)
-        val isAudio = file.name.endsWith(".m4a", ignoreCase = true)
-        val mime = if (isPhoto) "image/jpeg" else if (isAudio) "audio/mp4" else "video/mp4"
-        val folder = if (isPhoto) {
-            Environment.DIRECTORY_PICTURES + "/SilentGuard"
-        } else if (isAudio) {
-            Environment.DIRECTORY_MUSIC + "/SilentGuard"
-        } else {
-            Environment.DIRECTORY_MOVIES + "/SilentGuard"
-        }
-        val uriBase = if (isPhoto) {
-            MediaStore.Images.Media.EXTERNAL_CONTENT_URI
-        } else if (isAudio) {
-            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
-        } else {
-            MediaStore.Video.Media.EXTERNAL_CONTENT_URI
-        }
-
-        val contentValues = ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, file.name)
-            put(MediaStore.MediaColumns.MIME_TYPE, mime)
-            put(MediaStore.MediaColumns.RELATIVE_PATH, folder)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                put(MediaStore.MediaColumns.IS_PENDING, 1)
-            }
-        }
-
-        val uri = resolver.insert(uriBase, contentValues) ?: return@withContext null
-        try {
-            resolver.openOutputStream(uri)?.use { out ->
-                FileInputStream(file).use { input ->
-                    input.copyTo(out)
-                }
-            }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                contentValues.clear()
-                contentValues.put(MediaStore.MediaColumns.IS_PENDING, 0)
-                resolver.update(uri, contentValues, null, null)
-            }
-            uri
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to export custom file ${file.name}", e)
-            resolver.delete(uri, null, null)
-            null
-        }
-    }
+    suspend fun exportCustomFileToPublicStorage(file: File): Uri? =
+        exportFile(file, file.name) { out -> copyPlainTo(file, out) }
 
     fun getBatchShareIntent(recordings: List<RecordingSegment>): Intent {
         if (recordings.size == 1) {
@@ -415,12 +556,7 @@ class StorageRepository(
         }
         val uris = ArrayList<Uri>()
         for (item in recordings) {
-            val u = FileProvider.getUriForFile(
-                context,
-                "${context.packageName}.fileprovider",
-                item.file
-            )
-            uris.add(u)
+            uris.add(shareUri(item.file))
         }
         return Intent(Intent.ACTION_SEND_MULTIPLE).apply {
             type = "*/*"
@@ -441,11 +577,7 @@ class StorageRepository(
     }
 
     fun getPlayIntent(recording: RecordingSegment): Intent {
-        val uri = FileProvider.getUriForFile(
-            context,
-            "${context.packageName}.fileprovider",
-            recording.file
-        )
+        val uri = shareUri(recording.file)
         val isPhoto = recording.fileName.endsWith(".jpg")
         val isAudio = recording.fileName.endsWith(".m4a")
         val mime = if (isPhoto) "image/jpeg" else if (isAudio) "audio/mp4" else "video/mp4"
@@ -455,28 +587,81 @@ class StorageRepository(
         }
     }
 
+    /** Crypto-shreds the vault key: every sealed file becomes permanently unreadable. */
+    fun destroyEncryptionKey() {
+        keyProvider.destroyKey()
+    }
+
     /**
-     * Irrevocably destroys all safety vault recordings (video, photos, audio)
-     * and thumbnail caches. Triggered by Panic PIN on lock screen.
+     * Irrevocably destroys the vault: stops any active recording, destroys the encryption key,
+     * deletes vault files, decrypted caches, thumbnails and MediaStore exports made by the app.
+     * Blocking; call from a background thread or use [panicWipeAllSuspend].
      */
     fun panicWipeAll(): Int {
         var deletedCount = 0
+        try {
+            com.example.recording.RecordingSessionController.stopRecording(context, "panic")
+        } catch (_: Exception) {
+        }
+        try {
+            com.example.audio.EmergencyAudioRecordingController.stopRecording(context)
+        } catch (_: Exception) {
+        }
+        try {
+            keyProvider.destroyKey()
+        } catch (_: Exception) {
+        }
         try {
             vaultDir.listFiles()?.forEach { file ->
                 if (file.isFile && file.delete()) {
                     deletedCount++
                 }
             }
-            thumbnailDir.listFiles()?.forEach { it.delete() }
+            synchronized(PLAIN_LOCK) {
+                plainDir.deleteRecursively()
+                thumbnailDir.deleteRecursively()
+            }
+            deleteExportedCopies()
             refreshPhotoCount()
-            Log.w(TAG, "EMERGENCY PANIC WIPE EXECUTED: $deletedCount files removed from vault")
         } catch (e: Exception) {
             Log.e(TAG, "Error executing panic wipe", e)
         }
         return deletedCount
     }
 
+    suspend fun panicWipeAllSuspend(): Int = withContext(Dispatchers.IO) { panicWipeAll() }
+
+    private fun deleteExportedCopies() {
+        val resolver = context.contentResolver
+        for (uri in exportRegistry.all()) {
+            try {
+                resolver.delete(uri, null, null)
+            } catch (_: Exception) {
+            }
+        }
+        exportRegistry.clear()
+        // Safety net for exports whose URIs were not recorded (e.g. made by an older version).
+        val collections = listOf(
+            MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+            MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+        )
+        for (collection in collections) {
+            try {
+                resolver.delete(
+                    collection,
+                    "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?",
+                    arrayOf("%/SilentGuard/%")
+                )
+            } catch (_: Exception) {
+            }
+        }
+    }
+
     companion object {
         private const val TAG = "StorageRepository"
+        private const val THUMB_PX = 256
+        private const val SHARE_GRACE_MS = 5 * 60 * 1000L
+        private val PLAIN_LOCK = Any()
     }
 }

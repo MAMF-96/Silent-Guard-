@@ -99,4 +99,43 @@ class HardwareButtonSequenceDetectorTest {
         val res = detector.onKeyPressed(HardwareKeyStep.DOWN, currentTimeMs = 1400L)
         assertEquals(SequenceResult.Triggered, res)
     }
+
+    @Test
+    fun `leading stray tap slides out and sequence still triggers`() {
+        val detector = HardwareButtonSequenceDetector(
+            sequenceType = HardwareSequenceType.DOWN_UP_DOWN,
+            windowTimeoutMs = 1500L
+        )
+
+        detector.onKeyPressed(HardwareKeyStep.DOWN, currentTimeMs = 1000L)
+        detector.onKeyPressed(HardwareKeyStep.DOWN, currentTimeMs = 1200L)
+        detector.onKeyPressed(HardwareKeyStep.UP, currentTimeMs = 1400L)
+        val res = detector.onKeyPressed(HardwareKeyStep.DOWN, currentTimeMs = 1600L)
+        assertEquals(SequenceResult.Triggered, res)
+    }
+
+    @Test
+    fun `each press counted once triggers while duplicated reports do not`() {
+        // Regression for BG-2: a single real KeyEvent source yields one step per press.
+        val single = HardwareButtonSequenceDetector(
+            sequenceType = HardwareSequenceType.DOWN_UP_DOWN,
+            windowTimeoutMs = 1500L
+        )
+        single.onKeyPressed(HardwareKeyStep.DOWN, currentTimeMs = 1000L)
+        single.onKeyPressed(HardwareKeyStep.UP, currentTimeMs = 1300L)
+        assertEquals(SequenceResult.Triggered, single.onKeyPressed(HardwareKeyStep.DOWN, currentTimeMs = 1600L))
+
+        // The old indirect sources reported each press twice (~500ms apart): D, D, U, U, D, D
+        val duplicated = HardwareButtonSequenceDetector(
+            sequenceType = HardwareSequenceType.DOWN_UP_DOWN,
+            windowTimeoutMs = 1500L
+        )
+        val results = listOf(
+            duplicated.onKeyPressed(HardwareKeyStep.DOWN, currentTimeMs = 1000L),
+            duplicated.onKeyPressed(HardwareKeyStep.DOWN, currentTimeMs = 1500L),
+            duplicated.onKeyPressed(HardwareKeyStep.UP, currentTimeMs = 1300L + 500L),
+            duplicated.onKeyPressed(HardwareKeyStep.UP, currentTimeMs = 2300L)
+        )
+        assertTrue(results.none { it == SequenceResult.Triggered })
+    }
 }

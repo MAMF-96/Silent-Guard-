@@ -14,7 +14,6 @@ import com.example.camera.AudioBitrate
 import com.example.camera.AudioFormat
 import com.example.camera.PhotoQualityOption
 import com.example.camera.VideoQualityOption
-import com.example.trigger.EmergencyTriggerAction
 import com.example.trigger.HardwareSequenceType
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -54,16 +53,13 @@ data class UserSettings(
     val accentTheme: AppAccentTheme = AppAccentTheme.CYAN,
 
     // Hardware button background listener settings
-    val hardwareTriggerServiceEnabled: Boolean = true,
+    val hardwareTriggerServiceEnabled: Boolean = false, // K8: opt-in only
     val hardwareSequenceType: HardwareSequenceType = HardwareSequenceType.DOWN_UP_DOWN,
     val hardwareSequenceClicks: Int = 3,
     val hardwareSequenceTimeoutMs: Long = 1000L,
-    val emergencyTriggerAction: EmergencyTriggerAction = EmergencyTriggerAction.RECORD_IMMEDIATELY,
     val discreetVibrationEnabled: Boolean = true,
     val startAtBootEnabled: Boolean = true,
     val stealthNotificationMode: Boolean = false,
-    val emergencyContactsJson: String = "[]",
-    val emergencySosMessage: String = "EMERGENCY: Silent Guard safety alert triggered. Please check on my safety immediately!",
 
     // Camera Quality Setting
     val videoQuality: VideoQualityOption = VideoQualityOption.HD_720P,
@@ -125,12 +121,9 @@ class PreferencesRepository(val context: Context) {
         val HARDWARE_SEQUENCE_TYPE = stringPreferencesKey("hardware_sequence_type")
         val HARDWARE_SEQUENCE_CLICKS = intPreferencesKey("hardware_sequence_clicks")
         val HARDWARE_SEQUENCE_TIMEOUT = longPreferencesKey("hardware_sequence_timeout")
-        val EMERGENCY_TRIGGER_ACTION = stringPreferencesKey("emergency_trigger_action")
         val DISCREET_VIBRATION_ENABLED = booleanPreferencesKey("discreet_vibration_enabled")
         val START_AT_BOOT_ENABLED = booleanPreferencesKey("start_at_boot_enabled")
         val STEALTH_NOTIF_MODE = booleanPreferencesKey("stealth_notif_mode")
-        val EMERGENCY_CONTACTS = stringPreferencesKey("emergency_contacts_json")
-        val EMERGENCY_SOS_MESSAGE = stringPreferencesKey("emergency_sos_message")
 
         // Emergency Photo Capture keys (Sequence B)
         val EMERGENCY_PHOTOS_ENABLED = booleanPreferencesKey("emergency_photos_enabled")
@@ -194,7 +187,7 @@ class PreferencesRepository(val context: Context) {
             } catch (_: Exception) {
                 AppAccentTheme.CYAN
             },
-            hardwareTriggerServiceEnabled = preferences[Keys.HARDWARE_TRIGGER_SERVICE_ENABLED] ?: true,
+            hardwareTriggerServiceEnabled = preferences[Keys.HARDWARE_TRIGGER_SERVICE_ENABLED] ?: false,
             hardwareSequenceType = try {
                 HardwareSequenceType.valueOf(preferences[Keys.HARDWARE_SEQUENCE_TYPE] ?: HardwareSequenceType.DOWN_UP_DOWN.name)
             } catch (_: Exception) {
@@ -202,16 +195,9 @@ class PreferencesRepository(val context: Context) {
             },
             hardwareSequenceClicks = preferences[Keys.HARDWARE_SEQUENCE_CLICKS] ?: 3,
             hardwareSequenceTimeoutMs = preferences[Keys.HARDWARE_SEQUENCE_TIMEOUT] ?: 1000L,
-            emergencyTriggerAction = try {
-                EmergencyTriggerAction.valueOf(preferences[Keys.EMERGENCY_TRIGGER_ACTION] ?: EmergencyTriggerAction.RECORD_IMMEDIATELY.name)
-            } catch (_: Exception) {
-                EmergencyTriggerAction.RECORD_IMMEDIATELY
-            },
             discreetVibrationEnabled = preferences[Keys.DISCREET_VIBRATION_ENABLED] ?: true,
             startAtBootEnabled = preferences[Keys.START_AT_BOOT_ENABLED] ?: true,
             stealthNotificationMode = preferences[Keys.STEALTH_NOTIF_MODE] ?: false,
-            emergencyContactsJson = preferences[Keys.EMERGENCY_CONTACTS] ?: "[]",
-            emergencySosMessage = preferences[Keys.EMERGENCY_SOS_MESSAGE] ?: "EMERGENCY: Silent Guard safety alert triggered. Please check on my safety immediately!",
             videoQuality = try {
                 VideoQualityOption.valueOf(preferences[Keys.VIDEO_QUALITY] ?: VideoQualityOption.HD_720P.name)
             } catch (_: Exception) {
@@ -319,9 +305,9 @@ class PreferencesRepository(val context: Context) {
     fun isHardwareTriggerEnabledFast(): Boolean {
         return try {
             val sp = context.getSharedPreferences("security_fast_cache", Context.MODE_PRIVATE)
-            sp.getBoolean("hardware_trigger_enabled", true)
+            sp.getBoolean("hardware_trigger_enabled", false)
         } catch (_: Exception) {
-            true
+            false
         }
     }
 
@@ -331,10 +317,6 @@ class PreferencesRepository(val context: Context) {
 
     suspend fun setHardwareSequenceClicks(clicks: Int) {
         context.dataStore.edit { it[Keys.HARDWARE_SEQUENCE_CLICKS] = clicks }
-    }
-
-    suspend fun setEmergencyTriggerAction(action: EmergencyTriggerAction) {
-        context.dataStore.edit { it[Keys.EMERGENCY_TRIGGER_ACTION] = action.name }
     }
 
     suspend fun setDiscreetVibrationEnabled(enabled: Boolean) {
@@ -347,14 +329,6 @@ class PreferencesRepository(val context: Context) {
 
     suspend fun setStealthNotificationMode(enabled: Boolean) {
         context.dataStore.edit { it[Keys.STEALTH_NOTIF_MODE] = enabled }
-    }
-
-    suspend fun setEmergencyContactsJson(json: String) {
-        context.dataStore.edit { it[Keys.EMERGENCY_CONTACTS] = json }
-    }
-
-    suspend fun setEmergencySosMessage(message: String) {
-        context.dataStore.edit { it[Keys.EMERGENCY_SOS_MESSAGE] = message }
     }
 
     suspend fun setVideoQuality(quality: VideoQualityOption) {

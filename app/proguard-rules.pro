@@ -19,3 +19,20 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# ---- Silent Guard release rules ----
+# Strip verbose logging from release builds (requires the "optimize" default rules).
+-assumenosideeffects class android.util.Log {
+    public static int v(...);
+    public static int d(...);
+    public static int i(...);
+    public static int w(...);
+}
+
+# Keep line numbers for crash reports, hide original source file names.
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
+
+# CameraX / Compose ship their own consumer rules; silence optional-dependency warnings.
+-dontwarn javax.annotation.**
+-dontwarn org.jspecify.annotations.**

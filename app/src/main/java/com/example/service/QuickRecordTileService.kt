@@ -8,20 +8,25 @@ import com.example.recording.RecordingSessionController
 import com.example.recording.RecordingState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 class QuickRecordTileService : TileService() {
 
-    private val serviceScope = CoroutineScope(Dispatchers.Main + Job())
+    // Only lives while the tile is visible; children are cancelled in onStopListening
+    // but the scope itself stays usable for the next onStartListening.
+    private val listenScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
+    // Click work (start/stop) must survive the QS panel closing; cancelled in onDestroy.
+    private val serviceScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
 
     override fun onStartListening() {
         super.onStartListening()
         updateTileState()
 
-        serviceScope.launch {
+        listenScope.launch {
             RecordingSessionController.recordingState.collect {
                 updateTileState()
             }
@@ -29,14 +34,28 @@ class QuickRecordTileService : TileService() {
     }
 
     override fun onStopListening() {
-        serviceScope.cancel()
+        listenScope.coroutineContext.cancelChildren()
         super.onStopListening()
+    }
+
+    override fun onDestroy() {
+        listenScope.cancel()
+        serviceScope.cancel()
+        super.onDestroy()
     }
 
     override fun onClick() {
         super.onClick()
         val isRecording = RecordingSessionController.isRecording
         if (isRecording) {
+            // Stopping a recording from the lock screen requires unlocking the device first.
+            if (isLocked) {
+                unlockAndRun {
+                    RecordingSessionController.stopRecording(applicationContext, "QS Tile Toggle")
+                    updateTileState()
+                }
+                return
+            }
             RecordingSessionController.stopRecording(applicationContext, "QS Tile Toggle")
         } else {
             serviceScope.launch {

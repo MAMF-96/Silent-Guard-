@@ -118,6 +118,18 @@ fun BuiltInMediaPlayerDialog(
 
     val onPrimaryColor = if (theme.isDark) Color(0xFF0A0E17) else Color.White
 
+    // Sealed (encrypted) media is decrypted into the private plaintext cache before playback.
+    var playable by remember(recording.id) { mutableStateOf<RecordingSegment?>(null) }
+    var decryptFailed by remember(recording.id) { mutableStateOf(false) }
+    LaunchedEffect(recording.id) {
+        try {
+            val plain = storageRepository.plaintextFile(recording.file)
+            playable = recording.copy(filePath = plain.absolutePath)
+        } catch (_: Exception) {
+            decryptFailed = true
+        }
+    }
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
@@ -215,10 +227,23 @@ fun BuiltInMediaPlayerDialog(
                         .clip(RoundedCornerShape(dims.cornerRadiusMedium))
                         .border(1.dp, theme.border, RoundedCornerShape(dims.cornerRadiusMedium))
                 ) {
+                    val ready = playable
                     when {
-                        isPhoto -> BuiltInPhotoViewer(recording = recording)
-                        isAudio -> BuiltInAudioPlayer(recording = recording)
-                        else -> BuiltInVideoPlayer(recording = recording)
+                        ready == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            if (decryptFailed) {
+                                Text(
+                                    "Could not open this item",
+                                    color = theme.textPrimary,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 12.sp
+                                )
+                            } else {
+                                CircularProgressIndicator(color = theme.textPrimary)
+                            }
+                        }
+                        isPhoto -> BuiltInPhotoViewer(recording = ready)
+                        isAudio -> BuiltInAudioPlayer(recording = ready)
+                        else -> BuiltInVideoPlayer(recording = ready)
                     }
                 }
 
@@ -297,11 +322,13 @@ fun BuiltInMediaPlayerDialog(
                     // Share
                     FilledTonalButton(
                         onClick = {
-                            try {
-                                val shareIntent = storageRepository.getShareIntent(recording)
-                                context.startActivity(android.content.Intent.createChooser(shareIntent, "Share Vault Media"))
-                            } catch (e: Exception) {
-                                Toast.makeText(context, "Share error: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
+                            scope.launch {
+                                try {
+                                    val shareIntent = storageRepository.buildShareIntent(recording)
+                                    context.startActivity(android.content.Intent.createChooser(shareIntent, "Share Vault Media"))
+                                } catch (e: Exception) {
+                                    Toast.makeText(context, "Share error: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
+                                }
                             }
                         },
                         colors = ButtonDefaults.filledTonalButtonColors(

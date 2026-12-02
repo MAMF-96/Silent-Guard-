@@ -53,12 +53,16 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -107,6 +111,26 @@ fun VaultScreen(
 
     LaunchedEffect(Unit) {
         viewModel.loadVault()
+    }
+
+    // Wipe decrypted copies whenever the app leaves the foreground or this screen goes away.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val repo = viewModel.storageRepository
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) {
+                kotlin.concurrent.thread(name = "vault-plain-wipe") {
+                    repo.clearPlaintextCache(keepRecentShares = true)
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            kotlin.concurrent.thread(name = "vault-plain-wipe") {
+                repo.clearPlaintextCache(keepRecentShares = true)
+            }
+        }
     }
 
     Column(

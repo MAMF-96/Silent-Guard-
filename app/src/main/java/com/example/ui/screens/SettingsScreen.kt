@@ -122,6 +122,8 @@ import com.example.stealth.CustomIconGlyph
 import com.example.stealth.CustomShortcutManager
 import com.example.stealth.LauncherAlias
 import com.example.ui.components.CyberCard
+import com.example.ui.components.PinGateRequest
+import com.example.ui.components.RealPinConfirmDialog
 import com.example.ui.components.TechBadge
 import com.example.ui.theme.LocalCustomTheme
 import com.example.ui.theme.LocalAppDimensions
@@ -132,7 +134,10 @@ import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.TabRow
+import com.example.trigger.BackgroundTriggerSetup
 import com.example.trigger.HardwareSequenceType
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.example.R
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -365,12 +370,6 @@ private fun HardwareGuardianContent(viewModel: SettingsViewModel) {
     val context = LocalContext.current
     val settings by viewModel.userSettings.collectAsState()
     val theme = LocalCustomTheme.current
-    val contacts = remember(settings.emergencyContactsJson) {
-        com.example.emergency.EmergencyContact.decodeList(settings.emergencyContactsJson)
-    }
-    var newContactName by remember { mutableStateOf("") }
-    var newContactPhone by remember { mutableStateOf("") }
-    var sosMessageText by remember(settings.emergencySosMessage) { mutableStateOf(settings.emergencySosMessage) }
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         // 1. Background Listener Master Controls
@@ -457,31 +456,8 @@ private fun HardwareGuardianContent(viewModel: SettingsViewModel) {
             }
         }
 
-        // 2. Play Protect & Banking Compliance
-        SettingsSectionHeader(icon = Icons.Filled.Verified, title = "SECURITY & BANKING INTEGRITY COMPLIANCE")
-        CyberCard(modifier = Modifier.fillMaxWidth()) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = "Clean, zero-risk architecture: Silent Guard runs without Accessibility Keyloggers or background SMS permissions. This guarantees 100% compliance with Google Play Protect (preventing installation & backup restore blocks) and ensures your banking and financial apps will never crash or refuse to open.",
-                    color = theme.textSecondary,
-                    fontSize = 11.sp,
-                    lineHeight = 15.sp
-                )
-                Row(
-                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(imageVector = Icons.Filled.CheckCircle, contentDescription = null, tint = theme.primary, modifier = Modifier.size(16.dp))
-                    Text(
-                        text = "Clean Architecture: Safe for Banking Apps & Google Play Protect",
-                        color = theme.primary,
-                        fontSize = 11.sp,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-        }
+        // 2. Background trigger setup (accessibility service + battery optimization)
+        BackgroundTriggerSetupCard()
 
 
         // 3. Click Detection Timeout Window Slider
@@ -603,53 +579,6 @@ private fun HardwareGuardianContent(viewModel: SettingsViewModel) {
             }
         }
 
-        // 3. Target Emergency Action on Sequence Match
-        SettingsSectionHeader(icon = Icons.Filled.Security, title = "TARGET ACTION ON TRIGGER")
-
-        CyberCard(modifier = Modifier.fillMaxWidth()) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                com.example.trigger.EmergencyTriggerAction.entries.forEach { action ->
-                    val isSelected = settings.emergencyTriggerAction == action
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(if (isSelected) theme.primary.copy(alpha = 0.1f) else theme.surfaceElevated)
-                            .border(1.dp, if (isSelected) theme.primary else theme.border, RoundedCornerShape(8.dp))
-                            .clickable { viewModel.updateEmergencyTriggerAction(action) }
-                            .padding(10.dp)
-                            .testTag("action_${action.name.lowercase()}")
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            RadioButton(
-                                selected = isSelected,
-                                onClick = { viewModel.updateEmergencyTriggerAction(action) },
-                                colors = RadioButtonDefaults.colors(selectedColor = theme.primary)
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = action.title,
-                                    color = if (isSelected) theme.primary else theme.textPrimary,
-                                    fontSize = 12.sp,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = action.subtitle,
-                                    color = theme.textMuted,
-                                    fontSize = 10.sp
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
         // 4. Tactile Feedback & Notification Disguise
         SettingsSectionHeader(icon = Icons.Filled.Vibration, title = "STEALTH & HAPTICS")
 
@@ -721,190 +650,133 @@ private fun HardwareGuardianContent(viewModel: SettingsViewModel) {
 
 
 
-        // 6. Emergency Contacts & SOS Message Template
-        SettingsSectionHeader(icon = Icons.Filled.Phone, title = "EMERGENCY CONTACTS & SOS DISPATCH")
+    }
+}
 
-        CyberCard(modifier = Modifier.fillMaxWidth()) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+/**
+ * Background trigger status card: shows whether the volume-key accessibility service and the
+ * battery-optimization exemption are active, with buttons to fix each. Status refreshes on resume.
+ */
+@Composable
+private fun BackgroundTriggerSetupCard() {
+    val context = LocalContext.current
+    val theme = LocalCustomTheme.current
+    var accessibilityEnabled by remember {
+        mutableStateOf(BackgroundTriggerSetup.isAccessibilityServiceEnabled(context))
+    }
+    var batteryUnrestricted by remember {
+        mutableStateOf(BackgroundTriggerSetup.isIgnoringBatteryOptimizations(context))
+    }
+
+    LifecycleResumeEffect(Unit) {
+        accessibilityEnabled = BackgroundTriggerSetup.isAccessibilityServiceEnabled(context)
+        batteryUnrestricted = BackgroundTriggerSetup.isIgnoringBatteryOptimizations(context)
+        onPauseOrDispose { }
+    }
+
+    SettingsSectionHeader(icon = Icons.Filled.AccessibilityNew, title = "BACKGROUND TRIGGER")
+    CyberCard(
+        borderColor = if (accessibilityEnabled && batteryUnrestricted) theme.border else com.example.ui.theme.AmberStatus,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("background_trigger_card")
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            // Prominent disclosure (required before the user enables the accessibility service)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(com.example.ui.theme.AmberStatus.copy(alpha = 0.10f))
+                    .border(1.dp, com.example.ui.theme.AmberStatus.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
                 Text(
-                    text = "ADD EMERGENCY CONTACT",
-                    color = theme.textSecondary,
-                    fontSize = 12.sp,
+                    text = "ACCESSIBILITY DISCLOSURE",
+                    color = com.example.ui.theme.AmberStatus,
+                    fontSize = 11.sp,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold
                 )
-
-                OutlinedTextField(
-                    value = newContactName,
-                    onValueChange = { newContactName = it },
-                    label = { Text("Contact Name (e.g. Partner, Parent, Security)", fontSize = 11.sp) },
-                    singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = theme.primary,
-                        unfocusedBorderColor = theme.border,
-                        focusedTextColor = theme.textPrimary,
-                        unfocusedTextColor = theme.textPrimary,
-                        focusedContainerColor = theme.surfaceElevated,
-                        unfocusedContainerColor = theme.surfaceElevated
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("contact_name_input")
-                )
-
-                OutlinedTextField(
-                    value = newContactPhone,
-                    onValueChange = { newContactPhone = it },
-                    label = { Text("Phone Number (e.g. +1234567890)", fontSize = 11.sp) },
-                    singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = theme.primary,
-                        unfocusedBorderColor = theme.border,
-                        focusedTextColor = theme.textPrimary,
-                        unfocusedTextColor = theme.textPrimary,
-                        focusedContainerColor = theme.surfaceElevated,
-                        unfocusedContainerColor = theme.surfaceElevated
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("contact_phone_input")
-                )
-
-                Button(
-                    onClick = {
-                        viewModel.addEmergencyContact(newContactName, newContactPhone)
-                        newContactName = ""
-                        newContactPhone = ""
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = theme.primary,
-                        contentColor = if (theme.isDark) Color(0xFF0A0E17) else Color.White
-                    ),
-                    shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("add_contact_button")
-                ) {
-                    Icon(imageVector = Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "ADD CONTACT",
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-
-                // List of existing contacts
-                if (contacts.isNotEmpty()) {
-                    Text(
-                        text = "CONFIGURED CONTACTS (${contacts.size})",
-                        color = theme.textSecondary,
-                        fontSize = 11.sp,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold
-                    )
-
-                    contacts.forEach { contact ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(theme.surfaceElevated)
-                                .border(1.dp, theme.border, RoundedCornerShape(8.dp))
-                                .padding(10.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = contact.name,
-                                    color = theme.textPrimary,
-                                    fontSize = 12.sp,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = contact.phoneNumber,
-                                    color = theme.textMuted,
-                                    fontSize = 11.sp
-                                )
-                            }
-                            FilledTonalButton(
-                                onClick = { viewModel.removeEmergencyContact(contact.id) },
-                                colors = ButtonDefaults.filledTonalButtonColors(
-                                    containerColor = com.example.ui.theme.RedEmergency.copy(alpha = 0.15f),
-                                    contentColor = com.example.ui.theme.RedEmergency
-                                ),
-                                shape = RoundedCornerShape(6.dp),
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .testTag("delete_contact_${contact.id}")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Delete,
-                                    contentDescription = "Delete",
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        }
-                    }
-                } else {
-                    Text(
-                        text = "No emergency contacts registered yet. Emergency alert will initiate local haptic & video recording without SMS dispatch.",
-                        color = theme.textMuted,
-                        fontSize = 10.sp
-                    )
-                }
-
-                // SOS Message Template
                 Text(
-                    text = "EMERGENCY SOS MESSAGE TEMPLATE",
-                    color = theme.textSecondary,
-                    fontSize = 12.sp,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold
+                    text = "Silent Guard's accessibility service is used only to detect your volume-key presses so it can start emergency recording when the app is closed or the screen is locked. It does not read screen content, text you type, or other apps, and it collects or sends no data.",
+                    color = theme.textPrimary,
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp
                 )
-
-                OutlinedTextField(
-                    value = sosMessageText,
-                    onValueChange = { sosMessageText = it },
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = theme.primary,
-                        unfocusedBorderColor = theme.border,
-                        focusedTextColor = theme.textPrimary,
-                        unfocusedTextColor = theme.textPrimary,
-                        focusedContainerColor = theme.surfaceElevated,
-                        unfocusedContainerColor = theme.surfaceElevated
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("sos_message_input")
-                )
-
-                Button(
-                    onClick = {
-                        viewModel.updateEmergencySosMessage(sosMessageText)
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = theme.primary.copy(alpha = 0.2f),
-                        contentColor = theme.primary
-                    ),
-                    shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("save_sos_message_button")
-                ) {
-                    Icon(imageVector = Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "SAVE SOS MESSAGE TEMPLATE",
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
             }
+
+            BackgroundTriggerStatusRow(
+                title = stringResource(R.string.background_setup_accessibility_title),
+                description = stringResource(R.string.background_setup_accessibility_desc),
+                isOk = accessibilityEnabled,
+                okLabel = "ENABLED",
+                notOkLabel = "OFF",
+                buttonLabel = if (accessibilityEnabled) "MANAGE" else "ENABLE",
+                buttonTag = "open_accessibility_settings_button",
+                onClick = { BackgroundTriggerSetup.openAccessibilitySettings(context) }
+            )
+
+            BackgroundTriggerStatusRow(
+                title = stringResource(R.string.background_setup_battery_title),
+                description = stringResource(R.string.background_setup_battery_desc),
+                isOk = batteryUnrestricted,
+                okLabel = "UNRESTRICTED",
+                notOkLabel = "RESTRICTED",
+                buttonLabel = if (batteryUnrestricted) "OK" else "ALLOW",
+                buttonTag = "request_battery_exemption_button",
+                buttonEnabled = !batteryUnrestricted,
+                onClick = { BackgroundTriggerSetup.requestIgnoreBatteryOptimizations(context) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun BackgroundTriggerStatusRow(
+    title: String,
+    description: String,
+    isOk: Boolean,
+    okLabel: String,
+    notOkLabel: String,
+    buttonLabel: String,
+    buttonTag: String,
+    onClick: () -> Unit,
+    buttonEnabled: Boolean = true
+) {
+    val theme = LocalCustomTheme.current
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = title.uppercase(),
+                color = theme.textPrimary,
+                fontSize = 12.sp,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f)
+            )
+            TechBadge(
+                text = if (isOk) okLabel else notOkLabel,
+                accentColor = if (isOk) com.example.ui.theme.GreenSuccess else com.example.ui.theme.AmberStatus
+            )
+        }
+        Text(text = description, color = theme.textMuted, fontSize = 10.sp, lineHeight = 14.sp)
+        FilledTonalButton(
+            onClick = onClick,
+            enabled = buttonEnabled,
+            colors = ButtonDefaults.filledTonalButtonColors(
+                containerColor = theme.primary.copy(alpha = 0.15f),
+                contentColor = theme.primary
+            ),
+            shape = RoundedCornerShape(8.dp),
+            modifier = Modifier.testTag(buttonTag)
+        ) {
+            Text(buttonLabel, fontFamily = FontFamily.Monospace, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -1468,6 +1340,11 @@ private fun SecurityAndOptionsContent(viewModel: SettingsViewModel) {
     val theme = LocalCustomTheme.current
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        val isDecoyMode by AppSecurityManager.isDecoyMode.collectAsState()
+
+        // S1/S9: in decoy mode the whole security section (PIN, biometric, lock scope, panic, decoy)
+        // is hidden so nothing can be changed and nothing reveals that a real configuration exists.
+        if (!isDecoyMode) {
         // App Security & Biometric PIN Lock Section
         SettingsSectionHeader(icon = Icons.Filled.Lock, title = "APP SECURITY & BIOMETRIC PIN LOCK")
 
@@ -1475,109 +1352,30 @@ private fun SecurityAndOptionsContent(viewModel: SettingsViewModel) {
         var enteredNewPin by remember { mutableStateOf("") }
         var confirmNewPin by remember { mutableStateOf("") }
         var pinSetupError by remember { mutableStateOf<String?>(null) }
+        // Current real PIN, captured after a successful PIN-gate check and passed to the ViewModel.
+        var verifiedCurrentPin by remember { mutableStateOf("") }
         val isBiometricAvailable by AppSecurityManager.isBiometricAvailable.collectAsState()
         val biometricStatusMessage by AppSecurityManager.biometricStatusMessage.collectAsState()
-        val isDecoyMode by AppSecurityManager.isDecoyMode.collectAsState()
-        var showDeactivatePinFallbackDialog by remember { mutableStateOf(false) }
-        var deactivatePinInput by remember { mutableStateOf("") }
-        var deactivatePinError by remember { mutableStateOf<String?>(null) }
         var deactivationFeedback by remember { mutableStateOf<String?>(null) }
+        var pinGateRequest by remember { mutableStateOf<PinGateRequest?>(null) }
 
-        if (showDeactivatePinFallbackDialog) {
-            Dialog(
-                onDismissRequest = {
-                    showDeactivatePinFallbackDialog = false
-                    deactivatePinInput = ""
-                    deactivatePinError = null
-                }
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(theme.surfaceElevated)
-                        .border(1.dp, theme.border, RoundedCornerShape(16.dp))
-                        .padding(20.dp)
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Text(
-                            text = "SECURITY CONFIRMATION",
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp,
-                            color = theme.textPrimary
-                        )
-                        Text(
-                            text = "No device lock detected or biometric prompt dismissed. Enter your 4-digit App Security PIN to deactivate App Lock.",
-                            fontSize = 12.sp,
-                            color = theme.textMuted
-                        )
-                        OutlinedTextField(
-                            value = deactivatePinInput,
-                            onValueChange = { if (it.length <= 4 && it.all { c -> c.isDigit() }) deactivatePinInput = it },
-                            placeholder = { Text("4-digit PIN", color = theme.textMuted) },
-                            singleLine = true,
-                            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
-                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-                                keyboardType = androidx.compose.ui.text.input.KeyboardType.NumberPassword
-                            ),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = theme.primary,
-                                unfocusedBorderColor = theme.border,
-                                focusedTextColor = theme.textPrimary,
-                                unfocusedTextColor = theme.textPrimary
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("deactivate_app_pin_input")
-                        )
-                        if (deactivatePinError != null) {
-                            Text(
-                                text = deactivatePinError!!,
-                                color = com.example.ui.theme.RedEmergency,
-                                fontSize = 11.sp,
-                                fontFamily = FontFamily.Monospace
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Button(
-                                onClick = {
-                                    showDeactivatePinFallbackDialog = false
-                                    deactivatePinInput = ""
-                                    deactivatePinError = null
-                                },
-                                colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = theme.textMuted)
-                            ) {
-                                Text("CANCEL", fontFamily = FontFamily.Monospace)
-                            }
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Button(
-                                onClick = {
-                                    val cachedHash = AppSecurityManager.getCachedPinHash(context)
-                                    val effectiveHash = if (settings.pinCodeHash.isNotBlank()) settings.pinCodeHash else cachedHash
-                                    if (effectiveHash.isBlank() || AppSecurityManager.verifyPin(deactivatePinInput, effectiveHash)) {
-                                        viewModel.setAppLockEnabled(false)
-                                        showDeactivatePinFallbackDialog = false
-                                        deactivatePinInput = ""
-                                        deactivatePinError = null
-                                        deactivationFeedback = "App Security Lock deactivated and PIN reset successfully"
-                                    } else {
-                                        deactivatePinError = "Incorrect PIN. Cannot deactivate lock."
-                                    }
-                                },
-                                colors = ButtonDefaults.buttonColors(containerColor = theme.primary),
-                                modifier = Modifier.testTag("confirm_deactivate_pin_button")
-                            ) {
-                                Text("DEACTIVATE", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
-                }
+        val hasRealPin = settings.pinCodeHash.isNotBlank() || AppSecurityManager.hasPinConfigured(context)
+
+        // Runs [action] after the user re-enters the current REAL PIN. Without a PIN there is nothing to protect.
+        fun requireRealPin(title: String, description: String, action: (String) -> Unit) {
+            if (!hasRealPin) {
+                action("")
+            } else {
+                pinGateRequest = PinGateRequest(title = title, description = description, onVerified = action)
             }
+        }
+
+        pinGateRequest?.let { request ->
+            RealPinConfirmDialog(
+                request = request,
+                storedHashHint = settings.pinCodeHash,
+                onDismiss = { pinGateRequest = null }
+            )
         }
 
         CyberCard(modifier = Modifier.fillMaxWidth()) {
@@ -1609,31 +1407,13 @@ private fun SecurityAndOptionsContent(viewModel: SettingsViewModel) {
                                 viewModel.setAppLockEnabled(true)
                                 deactivationFeedback = null
                             } else {
-                                // Toggling OFF: Require phone PIN/password/biometric confirmation
-                                val activity = (context as? android.app.Activity)
-                                    ?: (context as? android.content.ContextWrapper)?.baseContext as? android.app.Activity
-                                if (activity != null) {
-                                    AppSecurityManager.authenticateToDisableAppLock(
-                                        activity = activity,
-                                        onSuccess = {
-                                            viewModel.setAppLockEnabled(false)
-                                            deactivationFeedback = "App Security Lock deactivated and PIN reset"
-                                        },
-                                        onFallbackToAppPin = {
-                                            val hasPin = settings.pinCodeHash.isNotBlank() || AppSecurityManager.hasPinConfigured(context)
-                                            if (hasPin) {
-                                                showDeactivatePinFallbackDialog = true
-                                            } else {
-                                                // No device lock & no app PIN set -> allow disable directly
-                                                viewModel.setAppLockEnabled(false)
-                                            }
-                                        },
-                                        onError = { errorMsg ->
-                                            deactivationFeedback = "Deactivation cancelled: $errorMsg"
-                                        }
-                                    )
-                                } else {
-                                    showDeactivatePinFallbackDialog = true
+                                // Toggling OFF resets the PIN: require the current REAL app PIN.
+                                requireRealPin(
+                                    title = "Disable app lock",
+                                    description = "Enter your current security PIN to deactivate App Lock. This also removes the PIN."
+                                ) { pin ->
+                                    viewModel.setAppLockEnabled(false, pin)
+                                    deactivationFeedback = "App Security Lock deactivated and PIN reset"
                                 }
                             }
                         },
@@ -1687,14 +1467,14 @@ private fun SecurityAndOptionsContent(viewModel: SettingsViewModel) {
                             )
                             Column {
                                 Text(
-                                    text = if (hasActivePin) "PIN CODE ACTIVE (4 DIGITS)" else "NO PIN CODE SET",
+                                    text = if (hasActivePin) "PIN CODE ACTIVE" else "NO PIN CODE SET",
                                     color = if (hasActivePin) com.example.ui.theme.GreenSuccess else theme.textSecondary,
                                     fontSize = 11.sp,
                                     fontFamily = FontFamily.Monospace,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = if (hasActivePin) "Passcode protected with secure SHA-256 hash" else "Set a 4-digit code to protect app access",
+                                    text = if (hasActivePin) "Passcode protected with salted PBKDF2 hash" else "Set a 4-8 digit code to protect app access",
                                     color = theme.textMuted,
                                     fontSize = 10.sp
                                 )
@@ -1705,10 +1485,16 @@ private fun SecurityAndOptionsContent(viewModel: SettingsViewModel) {
                             if (hasActivePin) {
                                 FilledTonalButton(
                                     onClick = {
-                                        isEditingPin = true
-                                        enteredNewPin = ""
-                                        confirmNewPin = ""
-                                        pinSetupError = null
+                                        requireRealPin(
+                                            title = "Change PIN",
+                                            description = "Enter your current security PIN to set a new one."
+                                        ) { pin ->
+                                            verifiedCurrentPin = pin
+                                            isEditingPin = true
+                                            enteredNewPin = ""
+                                            confirmNewPin = ""
+                                            pinSetupError = null
+                                        }
                                     },
                                     colors = ButtonDefaults.filledTonalButtonColors(
                                         containerColor = theme.primary.copy(alpha = 0.15f),
@@ -1720,7 +1506,15 @@ private fun SecurityAndOptionsContent(viewModel: SettingsViewModel) {
                                     Text("CHANGE", fontSize = 10.sp, fontFamily = FontFamily.Monospace)
                                 }
                                 FilledTonalButton(
-                                    onClick = { viewModel.removePinCode() },
+                                    onClick = {
+                                        requireRealPin(
+                                            title = "Remove PIN",
+                                            description = "Enter your current security PIN to remove it. App Lock will be disabled."
+                                        ) { pin ->
+                                            isEditingPin = false
+                                            viewModel.removePinCode(pin)
+                                        }
+                                    },
                                     colors = ButtonDefaults.filledTonalButtonColors(
                                         containerColor = Color.Red.copy(alpha = 0.15f),
                                         contentColor = Color.Red
@@ -1762,7 +1556,7 @@ private fun SecurityAndOptionsContent(viewModel: SettingsViewModel) {
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Text(
-                                text = "ENTER 4-DIGIT SECURITY PIN",
+                                text = "ENTER NEW 4-8 DIGIT SECURITY PIN",
                                 color = theme.primary,
                                 fontSize = 11.sp,
                                 fontFamily = FontFamily.Monospace,
@@ -1772,11 +1566,11 @@ private fun SecurityAndOptionsContent(viewModel: SettingsViewModel) {
                             OutlinedTextField(
                                 value = enteredNewPin,
                                 onValueChange = {
-                                    if (it.length <= 4 && it.all { char -> char.isDigit() }) {
+                                    if (it.length <= AppSecurityManager.MAX_PIN_LENGTH && it.all { char -> char.isDigit() }) {
                                         enteredNewPin = it
                                     }
                                 },
-                                label = { Text("New 4-Digit PIN", fontSize = 11.sp) },
+                                label = { Text("New PIN (4-8 digits)", fontSize = 11.sp) },
                                 singleLine = true,
                                 visualTransformation = PasswordVisualTransformation(),
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
@@ -1794,11 +1588,11 @@ private fun SecurityAndOptionsContent(viewModel: SettingsViewModel) {
                             OutlinedTextField(
                                 value = confirmNewPin,
                                 onValueChange = {
-                                    if (it.length <= 4 && it.all { char -> char.isDigit() }) {
+                                    if (it.length <= AppSecurityManager.MAX_PIN_LENGTH && it.all { char -> char.isDigit() }) {
                                         confirmNewPin = it
                                     }
                                 },
-                                label = { Text("Confirm 4-Digit PIN", fontSize = 11.sp) },
+                                label = { Text("Confirm New PIN", fontSize = 11.sp) },
                                 singleLine = true,
                                 visualTransformation = PasswordVisualTransformation(),
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
@@ -1827,19 +1621,25 @@ private fun SecurityAndOptionsContent(viewModel: SettingsViewModel) {
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 FilledTonalButton(
-                                    onClick = { isEditingPin = false },
+                                    onClick = {
+                                        isEditingPin = false
+                                        verifiedCurrentPin = ""
+                                    },
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Text("CANCEL", fontSize = 10.sp, fontFamily = FontFamily.Monospace)
                                 }
                                 Button(
                                     onClick = {
-                                        if (enteredNewPin.length != 4) {
-                                            pinSetupError = "PIN must be exactly 4 digits"
+                                        if (!AppSecurityManager.isValidPinFormat(enteredNewPin)) {
+                                            pinSetupError = "PIN must be 4 to 8 digits"
                                         } else if (enteredNewPin != confirmNewPin) {
                                             pinSetupError = "PINs do not match"
                                         } else {
-                                            viewModel.setPinCode(enteredNewPin)
+                                            viewModel.setPinCode(enteredNewPin, verifiedCurrentPin)
+                                            verifiedCurrentPin = ""
+                                            enteredNewPin = ""
+                                            confirmNewPin = ""
                                             isEditingPin = false
                                         }
                                     },
@@ -1905,7 +1705,16 @@ private fun SecurityAndOptionsContent(viewModel: SettingsViewModel) {
                     }
                     Switch(
                         checked = settings.biometricUnlockEnabled,
-                        onCheckedChange = { viewModel.setBiometricUnlockEnabled(it) },
+                        onCheckedChange = { enable ->
+                            if (enable) {
+                                requireRealPin(
+                                    title = "Enable biometric unlock",
+                                    description = "Enter your current security PIN to allow fingerprint/face unlock."
+                                ) { pin -> viewModel.setBiometricUnlockEnabled(true, pin) }
+                            } else {
+                                viewModel.setBiometricUnlockEnabled(false)
+                            }
+                        },
                         colors = SwitchDefaults.colors(
                             checkedThumbColor = if (theme.isDark) Color(0xFF0A0E17) else Color.White,
                             checkedTrackColor = theme.primary
@@ -1936,7 +1745,12 @@ private fun SecurityAndOptionsContent(viewModel: SettingsViewModel) {
                     }
                     Switch(
                         checked = settings.lockVaultOnly,
-                        onCheckedChange = { viewModel.setLockVaultOnly(it) },
+                        onCheckedChange = { vaultOnly ->
+                            requireRealPin(
+                                title = "Change lock scope",
+                                description = "Enter your current security PIN to change what the lock protects."
+                            ) { pin -> viewModel.setLockVaultOnly(vaultOnly, pin) }
+                        },
                         colors = SwitchDefaults.colors(
                             checkedThumbColor = if (theme.isDark) Color(0xFF0A0E17) else Color.White,
                             checkedTrackColor = theme.primary
@@ -1947,7 +1761,6 @@ private fun SecurityAndOptionsContent(viewModel: SettingsViewModel) {
             }
         }
 
-        if (!isDecoyMode) {
             // Panic Vault Wipe Card (Dedicated PIN Duress Shred)
             var isEditingPanicPin by remember { mutableStateOf(false) }
             var enteredPanicPin by remember { mutableStateOf("") }
@@ -1994,9 +1807,15 @@ private fun SecurityAndOptionsContent(viewModel: SettingsViewModel) {
                     ) {
                         FilledTonalButton(
                             onClick = {
-                                enteredPanicPin = ""
-                                panicPinError = null
-                                isEditingPanicPin = true
+                                requireRealPin(
+                                    title = if (hasPanicPin) "Change panic PIN" else "Set up panic PIN",
+                                    description = "Enter your current security PIN to configure the panic wipe PIN."
+                                ) { pin ->
+                                    verifiedCurrentPin = pin
+                                    enteredPanicPin = ""
+                                    panicPinError = null
+                                    isEditingPanicPin = true
+                                }
                             },
                             colors = ButtonDefaults.filledTonalButtonColors(
                                 containerColor = if (hasPanicPin) theme.surfaceElevated else theme.primary.copy(alpha = 0.15f),
@@ -2015,7 +1834,12 @@ private fun SecurityAndOptionsContent(viewModel: SettingsViewModel) {
 
                         if (hasPanicPin) {
                             FilledTonalButton(
-                                onClick = { viewModel.clearPanicPin() },
+                                onClick = {
+                                    requireRealPin(
+                                        title = "Clear panic PIN",
+                                        description = "Enter your current security PIN to remove the panic wipe PIN."
+                                    ) { pin -> viewModel.clearPanicPin(pin) }
+                                },
                                 colors = ButtonDefaults.filledTonalButtonColors(
                                     containerColor = com.example.ui.theme.RedEmergency.copy(alpha = 0.15f),
                                     contentColor = com.example.ui.theme.RedEmergency
@@ -2032,12 +1856,12 @@ private fun SecurityAndOptionsContent(viewModel: SettingsViewModel) {
                         OutlinedTextField(
                             value = enteredPanicPin,
                             onValueChange = {
-                                if (it.length <= 4 && it.all { char -> char.isDigit() }) {
+                                if (it.length <= AppSecurityManager.MAX_PIN_LENGTH && it.all { char -> char.isDigit() }) {
                                     enteredPanicPin = it
                                     panicPinError = null
                                 }
                             },
-                            label = { Text("Enter 4-Digit Panic PIN", fontSize = 11.sp, fontFamily = FontFamily.Monospace) },
+                            label = { Text("Panic PIN (4-8 digits)", fontSize = 11.sp, fontFamily = FontFamily.Monospace) },
                             placeholder = { Text("••••", fontFamily = FontFamily.Monospace) },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
@@ -2066,7 +1890,10 @@ private fun SecurityAndOptionsContent(viewModel: SettingsViewModel) {
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             FilledTonalButton(
-                                onClick = { isEditingPanicPin = false },
+                                onClick = {
+                                    isEditingPanicPin = false
+                                    verifiedCurrentPin = ""
+                                },
                                 colors = ButtonDefaults.filledTonalButtonColors(
                                     containerColor = theme.surfaceElevated,
                                     contentColor = theme.textSecondary
@@ -2079,10 +1906,12 @@ private fun SecurityAndOptionsContent(viewModel: SettingsViewModel) {
 
                             Button(
                                 onClick = {
-                                    if (enteredPanicPin.length != 4) {
-                                        panicPinError = "PIN must be exactly 4 digits."
+                                    if (!AppSecurityManager.isValidPinFormat(enteredPanicPin)) {
+                                        panicPinError = "PIN must be 4 to 8 digits."
                                     } else {
-                                        viewModel.updatePanicPin(enteredPanicPin)
+                                        viewModel.updatePanicPin(enteredPanicPin, verifiedCurrentPin)
+                                        verifiedCurrentPin = ""
+                                        enteredPanicPin = ""
                                         isEditingPanicPin = false
                                     }
                                 },
@@ -2147,9 +1976,15 @@ private fun SecurityAndOptionsContent(viewModel: SettingsViewModel) {
                     ) {
                         FilledTonalButton(
                             onClick = {
-                                enteredDecoyPin = ""
-                                decoyPinError = null
-                                isEditingDecoyPin = true
+                                requireRealPin(
+                                    title = if (hasDecoyPin) "Change decoy PIN" else "Set up decoy PIN",
+                                    description = "Enter your current security PIN to configure the decoy PIN."
+                                ) { pin ->
+                                    verifiedCurrentPin = pin
+                                    enteredDecoyPin = ""
+                                    decoyPinError = null
+                                    isEditingDecoyPin = true
+                                }
                             },
                             colors = ButtonDefaults.filledTonalButtonColors(
                                 containerColor = if (hasDecoyPin) theme.surfaceElevated else theme.primary.copy(alpha = 0.15f),
@@ -2168,7 +2003,12 @@ private fun SecurityAndOptionsContent(viewModel: SettingsViewModel) {
 
                         if (hasDecoyPin) {
                             FilledTonalButton(
-                                onClick = { viewModel.clearDecoyPin() },
+                                onClick = {
+                                    requireRealPin(
+                                        title = "Clear decoy PIN",
+                                        description = "Enter your current security PIN to remove the decoy PIN."
+                                    ) { pin -> viewModel.clearDecoyPin(pin) }
+                                },
                                 colors = ButtonDefaults.filledTonalButtonColors(
                                     containerColor = com.example.ui.theme.AmberStatus.copy(alpha = 0.15f),
                                     contentColor = com.example.ui.theme.AmberStatus
@@ -2185,12 +2025,12 @@ private fun SecurityAndOptionsContent(viewModel: SettingsViewModel) {
                         OutlinedTextField(
                             value = enteredDecoyPin,
                             onValueChange = {
-                                if (it.length <= 4 && it.all { char -> char.isDigit() }) {
+                                if (it.length <= AppSecurityManager.MAX_PIN_LENGTH && it.all { char -> char.isDigit() }) {
                                 enteredDecoyPin = it
                                 decoyPinError = null
                             }
                             },
-                            label = { Text("Enter 4-Digit Decoy PIN", fontSize = 11.sp, fontFamily = FontFamily.Monospace) },
+                            label = { Text("Decoy PIN (4-8 digits)", fontSize = 11.sp, fontFamily = FontFamily.Monospace) },
                             placeholder = { Text("••••", fontFamily = FontFamily.Monospace) },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
@@ -2219,7 +2059,10 @@ private fun SecurityAndOptionsContent(viewModel: SettingsViewModel) {
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             FilledTonalButton(
-                                onClick = { isEditingDecoyPin = false },
+                                onClick = {
+                                    isEditingDecoyPin = false
+                                    verifiedCurrentPin = ""
+                                },
                                 colors = ButtonDefaults.filledTonalButtonColors(
                                     containerColor = theme.surfaceElevated,
                                     contentColor = theme.textSecondary
@@ -2232,10 +2075,12 @@ private fun SecurityAndOptionsContent(viewModel: SettingsViewModel) {
 
                             Button(
                                 onClick = {
-                                    if (enteredDecoyPin.length != 4) {
-                                        decoyPinError = "PIN must be exactly 4 digits."
+                                    if (!AppSecurityManager.isValidPinFormat(enteredDecoyPin)) {
+                                        decoyPinError = "PIN must be 4 to 8 digits."
                                     } else {
-                                        viewModel.updateDecoyPin(enteredDecoyPin)
+                                        viewModel.updateDecoyPin(enteredDecoyPin, verifiedCurrentPin)
+                                        verifiedCurrentPin = ""
+                                        enteredDecoyPin = ""
                                         isEditingDecoyPin = false
                                     }
                                 },

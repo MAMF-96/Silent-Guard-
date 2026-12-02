@@ -129,6 +129,18 @@ fun MediaEditorDialog(
     val isPhoto = recording.fileName.endsWith(".jpg", ignoreCase = true)
     val isAudio = recording.fileName.endsWith(".m4a", ignoreCase = true)
 
+    // Sealed (encrypted) media is decrypted into the private plaintext cache for editing.
+    var editable by remember(recording.id) { mutableStateOf<RecordingSegment?>(null) }
+    var decryptFailed by remember(recording.id) { mutableStateOf(false) }
+    LaunchedEffect(recording.id) {
+        try {
+            val plain = storageRepository.plaintextFile(recording.file)
+            editable = recording.copy(filePath = plain.absolutePath)
+        } catch (_: Exception) {
+            decryptFailed = true
+        }
+    }
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
@@ -194,21 +206,34 @@ fun MediaEditorDialog(
                         .fillMaxWidth()
                         .weight(1f)
                 ) {
+                    val ready = editable
                     when {
+                        ready == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            if (decryptFailed) {
+                                Text(
+                                    "Could not open this item",
+                                    color = theme.textPrimary,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 12.sp
+                                )
+                            } else {
+                                CircularProgressIndicator(color = theme.textPrimary)
+                            }
+                        }
                         isPhoto -> PhotoEditorContent(
-                            recording = recording,
+                            recording = ready,
                             storageRepository = storageRepository,
                             onDone = onMediaSavedOrExported,
                             onCancel = onDismiss
                         )
                         isAudio -> AudioEditorContent(
-                            recording = recording,
+                            recording = ready,
                             storageRepository = storageRepository,
                             onDone = onMediaSavedOrExported,
                             onCancel = onDismiss
                         )
                         else -> VideoEditorContent(
-                            recording = recording,
+                            recording = ready,
                             storageRepository = storageRepository,
                             onDone = onMediaSavedOrExported,
                             onCancel = onDismiss
@@ -658,6 +683,7 @@ private fun PhotoEditorContent(
                         isProcessing = false
                         if (success) {
                             Toast.makeText(context, "Saved edited photo to Vault! Original kept intact.", Toast.LENGTH_LONG).show()
+                            withContext(Dispatchers.IO) { storageRepository.sealMediaFile(editedFile) }
                             onDone(editedFile, false)
                         } else {
                             Toast.makeText(context, "Failed to edit photo", Toast.LENGTH_SHORT).show()
@@ -978,6 +1004,7 @@ private fun VideoEditorContent(
                         isProcessing = false
                         if (success) {
                             Toast.makeText(context, "Trimmed video saved to Vault! Original kept intact.", Toast.LENGTH_LONG).show()
+                            withContext(Dispatchers.IO) { storageRepository.sealMediaFile(editedFile) }
                             onDone(editedFile, false)
                         } else {
                             Toast.makeText(context, "Failed to trim video", Toast.LENGTH_SHORT).show()
@@ -1300,6 +1327,7 @@ private fun AudioEditorContent(
                         isProcessing = false
                         if (success) {
                             Toast.makeText(context, "Trimmed audio saved to Vault! Original kept intact.", Toast.LENGTH_LONG).show()
+                            withContext(Dispatchers.IO) { storageRepository.sealMediaFile(editedFile) }
                             onDone(editedFile, false)
                         } else {
                             Toast.makeText(context, "Failed to trim audio", Toast.LENGTH_SHORT).show()

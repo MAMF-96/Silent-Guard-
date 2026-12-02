@@ -6,13 +6,16 @@ import com.example.data.datastore.CleanupPolicy
 import com.example.data.datastore.PreferencesRepository
 import com.example.data.datastore.UserSettings
 import com.example.domain.usecase.SwitchLauncherAliasUseCase
+import com.example.security.AppSecurityManager
 import com.example.stealth.LauncherAlias
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class SettingsViewModel(
     private val preferencesRepository: PreferencesRepository,
@@ -193,36 +196,81 @@ class SettingsViewModel(
     }
 
     // --- App Security & PIN / Biometric Methods ---
+    // Every sensitive change re-verifies the current REAL PIN here (defense in depth: the UI also
+    // gates these actions behind a PIN dialog). Decoy/panic PINs never authorize a change.
 
-    fun setAppLockEnabled(enabled: Boolean) {
+    private fun securityContext() = preferencesRepository.context
+
+    private fun currentRealHash(): String =
+        userSettings.value.pinCodeHash.ifBlank { AppSecurityManager.getCachedPinHash(securityContext()) }
+
+    /** Returns true when the change may proceed. No real PIN configured means nothing to protect. */
+    private suspend fun authorizeSensitiveChange(currentPin: String): Boolean {
+        if (AppSecurityManager.isDecoyMode.value) {
+            _aliasSwitchMessage.value = "This setting is unavailable."
+            return false
+        }
+        val realHash = currentRealHash()
+        if (realHash.isBlank()) return true
+        val ok = withContext(Dispatchers.Default) { AppSecurityManager.verifyPin(currentPin, realHash) }
+        if (!ok) {
+            _aliasSwitchMessage.value = "Current PIN incorrect. Change rejected."
+        }
+        return ok
+    }
+
+    /** True if [pin] matches any of the given stored hashes (used to keep real/decoy/panic PINs distinct). */
+    private suspend fun pinCollides(pin: String, vararg hashes: String): Boolean =
+        withContext(Dispatchers.Default) {
+            hashes.any { it.isNotBlank() && AppSecurityManager.verifyPin(pin, it) }
+        }
+
+    private fun decoyHash(): String =
+        userSettings.value.decoyPinCodeHash.ifBlank { AppSecurityManager.getCachedDecoyPinHash(securityContext()) }
+
+    private fun panicHash(): String =
+        userSettings.value.panicPinCodeHash.ifBlank { AppSecurityManager.getCachedPanicPinHash(securityContext()) }
+
+    /** Enabling needs no PIN; disabling (which also resets the PIN) requires the current real PIN. */
+    fun setAppLockEnabled(enabled: Boolean, currentPin: String = "") {
         viewModelScope.launch {
-            val hasPin = userSettings.value.pinCodeHash.isNotBlank() ||
-                com.example.security.AppSecurityManager.hasPinConfigured(preferencesRepository.context)
+            val hasPin = currentRealHash().isNotBlank()
             if (enabled && !hasPin) {
-                _aliasSwitchMessage.value = "PIN required: Configure a 4-digit PIN before enabling App Lock."
+                _aliasSwitchMessage.value = "PIN required: Configure a security PIN before enabling App Lock."
                 preferencesRepository.setAppLockEnabled(false)
                 return@launch
             }
             if (!enabled) {
+                if (!authorizeSensitiveChange(currentPin)) return@launch
                 // Disabling app security lock resets the PIN code
-                com.example.security.AppSecurityManager.clearPin(preferencesRepository.context)
+                AppSecurityManager.clearPin(securityContext())
                 preferencesRepository.setPinCodeHash("")
                 preferencesRepository.setAppLockEnabled(false)
-                com.example.security.AppSecurityManager.unlock()
+                AppSecurityManager.unlock()
                 _aliasSwitchMessage.value = "App lock disabled. PIN code reset."
             } else {
+                if (AppSecurityManager.isDecoyMode.value) return@launch
                 preferencesRepository.setAppLockEnabled(true)
                 _aliasSwitchMessage.value = "App lock enabled."
             }
         }
     }
 
-    fun setPinCode(pin: String) {
-        if (pin.length < 4) return
+    /** Sets a new 4-8 digit PIN. When a PIN already exists, [currentPin] must be the current real PIN. */
+    fun setPinCode(pin: String, currentPin: String = "") {
+        if (!AppSecurityManager.isValidPinFormat(pin)) {
+            _aliasSwitchMessage.value = "PIN must be 4 to 8 digits."
+            return
+        }
         viewModelScope.launch {
-            val hash = com.example.security.AppSecurityManager.hashPin(pin)
-            com.example.security.AppSecurityManager.setCachedPin(
-                context = preferencesRepository.context,
+            if (!authorizeSensitiveChange(currentPin)) return@launch
+            if (pinCollides(pin, decoyHash(), panicHash())) {
+                _aliasSwitchMessage.value = "Security PIN must differ from the decoy and panic PINs."
+                return@launch
+            }
+            val hash = withContext(Dispatchers.Default) { AppSecurityManager.hashPin(pin) }
+            AppSecurityManager.setCachedPin(
+                context = securityContext(),
                 hash = hash,
                 appLockEnabled = true,
                 lockVaultOnly = userSettings.value.lockVaultOnly,
@@ -234,18 +282,22 @@ class SettingsViewModel(
         }
     }
 
-    fun removePinCode() {
+    fun removePinCode(currentPin: String) {
         viewModelScope.launch {
-            com.example.security.AppSecurityManager.clearPin(preferencesRepository.context)
+            if (!authorizeSensitiveChange(currentPin)) return@launch
+            AppSecurityManager.clearPin(securityContext())
             preferencesRepository.setPinCodeHash("")
             preferencesRepository.setAppLockEnabled(false)
-            com.example.security.AppSecurityManager.unlock()
+            AppSecurityManager.unlock()
             _aliasSwitchMessage.value = "PIN deleted. App lock automatically disabled."
         }
     }
 
-    fun setBiometricUnlockEnabled(enabled: Boolean) {
+    /** Enabling biometric unlock requires the current real PIN; disabling does not. */
+    fun setBiometricUnlockEnabled(enabled: Boolean, currentPin: String = "") {
         viewModelScope.launch {
+            if (enabled && !authorizeSensitiveChange(currentPin)) return@launch
+            if (AppSecurityManager.isDecoyMode.value) return@launch
             preferencesRepository.setBiometricUnlockEnabled(enabled)
             if (enabled) {
                 preferencesRepository.setAppLockEnabled(true)
@@ -256,9 +308,11 @@ class SettingsViewModel(
         }
     }
 
-    fun setLockVaultOnly(enabled: Boolean) {
+    fun setLockVaultOnly(enabled: Boolean, currentPin: String) {
         viewModelScope.launch {
+            if (!authorizeSensitiveChange(currentPin)) return@launch
             preferencesRepository.setLockVaultOnly(enabled)
+            AppSecurityManager.setVaultSessionUnlocked(false)
             _aliasSwitchMessage.value = if (enabled) "Lock restricted to Vault only." else "Lock applied to entire app."
         }
     }
@@ -430,12 +484,6 @@ class SettingsViewModel(
         }
     }
 
-    fun updateEmergencyTriggerAction(action: com.example.trigger.EmergencyTriggerAction) {
-        viewModelScope.launch {
-            preferencesRepository.setEmergencyTriggerAction(action)
-        }
-    }
-
     fun updateDiscreetVibrationEnabled(enabled: Boolean) {
         viewModelScope.launch {
             preferencesRepository.setDiscreetVibrationEnabled(enabled)
@@ -451,30 +499,6 @@ class SettingsViewModel(
     fun updateStealthNotificationMode(enabled: Boolean) {
         viewModelScope.launch {
             preferencesRepository.setStealthNotificationMode(enabled)
-        }
-    }
-
-    fun addEmergencyContact(name: String, phone: String, notifyBySms: Boolean = true) {
-        if (name.isBlank() || phone.isBlank()) return
-        viewModelScope.launch {
-            val currentContacts = com.example.emergency.EmergencyContact.decodeList(userSettings.value.emergencyContactsJson).toMutableList()
-            currentContacts.add(com.example.emergency.EmergencyContact(name = name.trim(), phoneNumber = phone.trim(), notifyBySms = notifyBySms))
-            preferencesRepository.setEmergencyContactsJson(com.example.emergency.EmergencyContact.encodeList(currentContacts))
-            _aliasSwitchMessage.value = "Added emergency contact: $name"
-        }
-    }
-
-    fun removeEmergencyContact(contactId: String) {
-        viewModelScope.launch {
-            val currentContacts = com.example.emergency.EmergencyContact.decodeList(userSettings.value.emergencyContactsJson).toMutableList()
-            currentContacts.removeAll { it.id == contactId }
-            preferencesRepository.setEmergencyContactsJson(com.example.emergency.EmergencyContact.encodeList(currentContacts))
-        }
-    }
-
-    fun updateEmergencySosMessage(message: String) {
-        viewModelScope.launch {
-            preferencesRepository.setEmergencySosMessage(message)
         }
     }
 
@@ -511,41 +535,71 @@ class SettingsViewModel(
         }
     }
 
-    fun updatePanicPin(pin: String) {
+    /** Requires the current real PIN. A blank [pin] disables the panic PIN. */
+    fun updatePanicPin(pin: String, currentPin: String) {
         viewModelScope.launch {
+            if (currentRealHash().isBlank()) {
+                _aliasSwitchMessage.value = "Set up a security PIN first."
+                return@launch
+            }
+            if (!authorizeSensitiveChange(currentPin)) return@launch
             if (pin.isBlank()) {
                 preferencesRepository.setPanicPinCodeHash("")
                 _aliasSwitchMessage.value = "Panic Wipe PIN disabled."
-            } else {
-                val hash = com.example.security.AppSecurityManager.hashPin(pin)
-                preferencesRepository.setPanicPinCodeHash(hash)
-                _aliasSwitchMessage.value = "Panic Wipe PIN configured."
+                return@launch
             }
+            if (!AppSecurityManager.isValidPinFormat(pin)) {
+                _aliasSwitchMessage.value = "PIN must be 4 to 8 digits."
+                return@launch
+            }
+            if (pinCollides(pin, currentRealHash(), decoyHash())) {
+                _aliasSwitchMessage.value = "Panic PIN must differ from the security and decoy PINs."
+                return@launch
+            }
+            val hash = withContext(Dispatchers.Default) { AppSecurityManager.hashPin(pin) }
+            preferencesRepository.setPanicPinCodeHash(hash)
+            _aliasSwitchMessage.value = "Panic Wipe PIN configured."
         }
     }
 
-    fun clearPanicPin() {
+    fun clearPanicPin(currentPin: String) {
         viewModelScope.launch {
+            if (!authorizeSensitiveChange(currentPin)) return@launch
             preferencesRepository.setPanicPinCodeHash("")
             _aliasSwitchMessage.value = "Panic Wipe PIN cleared."
         }
     }
 
-    fun updateDecoyPin(pin: String) {
+    /** Requires the current real PIN. A blank [pin] disables the decoy PIN. */
+    fun updateDecoyPin(pin: String, currentPin: String) {
         viewModelScope.launch {
+            if (currentRealHash().isBlank()) {
+                _aliasSwitchMessage.value = "Set up a security PIN first."
+                return@launch
+            }
+            if (!authorizeSensitiveChange(currentPin)) return@launch
             if (pin.isBlank()) {
                 preferencesRepository.setDecoyPinCodeHash("")
                 _aliasSwitchMessage.value = "Decoy PIN disabled."
-            } else {
-                val hash = com.example.security.AppSecurityManager.hashPin(pin)
-                preferencesRepository.setDecoyPinCodeHash(hash)
-                _aliasSwitchMessage.value = "Decoy PIN configured."
+                return@launch
             }
+            if (!AppSecurityManager.isValidPinFormat(pin)) {
+                _aliasSwitchMessage.value = "PIN must be 4 to 8 digits."
+                return@launch
+            }
+            if (pinCollides(pin, currentRealHash(), panicHash())) {
+                _aliasSwitchMessage.value = "Decoy PIN must differ from the security and panic PINs."
+                return@launch
+            }
+            val hash = withContext(Dispatchers.Default) { AppSecurityManager.hashPin(pin) }
+            preferencesRepository.setDecoyPinCodeHash(hash)
+            _aliasSwitchMessage.value = "Decoy PIN configured."
         }
     }
 
-    fun clearDecoyPin() {
+    fun clearDecoyPin(currentPin: String) {
         viewModelScope.launch {
+            if (!authorizeSensitiveChange(currentPin)) return@launch
             preferencesRepository.setDecoyPinCodeHash("")
             _aliasSwitchMessage.value = "Decoy PIN cleared."
         }

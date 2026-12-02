@@ -26,6 +26,7 @@ import com.example.R
 import com.example.camera.EmergencyPhotoCaptureController
 import com.example.data.datastore.PreferencesRepository
 import com.example.emergency.EmergencyAlertManager
+import com.example.permissions.PermissionManager
 import com.example.storage.StorageRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -35,6 +36,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 class EmergencyPhotoService : Service(), LifecycleOwner {
@@ -52,6 +54,8 @@ class EmergencyPhotoService : Service(), LifecycleOwner {
     private var imageCapture: ImageCapture? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var isStopping = false
+    private var foregroundStarted = false
+    @Volatile private var stealthNotifications = true
 
     private val notificationManager by lazy {
         getSystemService(NOTIFICATION_SERVICE) as NotificationManager
@@ -73,16 +77,23 @@ class EmergencyPhotoService : Service(), LifecycleOwner {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val action = intent?.action ?: ACTION_START_PHOTO_CAPTURE
 
+        // startForeground() must come first and unconditionally, before any early stopSelf().
+        if (!ensureForeground()) {
+            EmergencyPhotoCaptureController.onPhotoCaptureStopped()
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
         when (action) {
             ACTION_START_PHOTO_CAPTURE -> {
                 if (com.example.recording.RecordingSessionController.isRecording || com.example.service.RecordingService.activeInstance != null) {
                     Log.i(TAG, "Video recording active; delegating photo snap to RecordingService to prevent camera session collision.")
                     com.example.service.RecordingService.snapPhotoDuringRecording(this)
-                    stopSelf()
+                    stopPhotoSession("Delegated to active recording")
                     return START_NOT_STICKY
                 }
                 isStopping = false
-                startForegroundWithNotification()
+                acquireWakeLock()
                 if (imageCapture != null && cameraProvider != null) {
                     takeSinglePhoto()
                 } else {
@@ -97,24 +108,24 @@ class EmergencyPhotoService : Service(), LifecycleOwner {
         return START_NOT_STICKY
     }
 
-    private fun startForegroundWithNotification() {
-        val notification = buildServiceNotification("Emergency single-shot photo capture")
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            try {
-                startForeground(
-                    NOTIFICATION_ID,
-                    notification,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
-                )
-            } catch (e: Exception) {
-                Log.w(TAG, "Could not startForeground with CAMERA type, fallback to standard", e)
-                startForeground(NOTIFICATION_ID, notification)
-            }
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
+    private fun ensureForeground(): Boolean {
+        if (foregroundStarted) return true
+        if (!PermissionManager.hasCameraPermission(this)) {
+            Log.w(TAG, "Camera permission missing; cannot run emergency photo service")
+            return false
         }
-
-        acquireWakeLock()
+        return try {
+            startForeground(
+                NOTIFICATION_ID,
+                buildServiceNotification("Emergency photo capture"),
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
+            )
+            foregroundStarted = true
+            true
+        } catch (e: Exception) {
+            Log.e(TAG, "Could not start foreground service with CAMERA type", e)
+            false
+        }
     }
 
     @SuppressLint("WakelockTimeout")
@@ -141,6 +152,7 @@ class EmergencyPhotoService : Service(), LifecycleOwner {
     private fun initCameraAndStartCapture() {
         serviceScope.launch {
             val settings = preferencesRepository.userSettingsFlow.first()
+            stealthNotifications = settings.stealthNotificationMode
             if (settings.discreetVibrationEnabled) {
                 EmergencyAlertManager.triggerDiscreetStartHaptic(applicationContext)
             }
@@ -150,7 +162,7 @@ class EmergencyPhotoService : Service(), LifecycleOwner {
                 try {
                     val provider = cameraProviderFuture.get()
                     cameraProvider = provider
-                    provider.unbindAll()
+                    imageCapture?.let { provider.unbind(it) } // only our own previous use case
 
                     val targetFacing = if (settings.preferredLens.equals("FRONT", ignoreCase = true)) {
                         CameraSelector.DEFAULT_FRONT_CAMERA
@@ -201,13 +213,20 @@ class EmergencyPhotoService : Service(), LifecycleOwner {
                 ContextCompat.getMainExecutor(this),
                 object : ImageCapture.OnImageSavedCallback {
                     override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
-                        Log.i(TAG, "Single-shot emergency photo saved: ${photoFile.absolutePath}")
-                        storageRepository.refreshPhotoCount()
-                        EmergencyPhotoCaptureController.onPhotoSaved(photoFile)
-                        updateNotification("Emergency photo saved (${EmergencyPhotoCaptureController.photoCount.value})")
-
+                        Log.i(TAG, "Single-shot emergency photo saved")
                         serviceScope.launch {
-                            delay(400L) // Brief delay to ensure file write buffer finishes
+                            val finalFile = withContext(Dispatchers.IO) {
+                                try {
+                                    storageRepository.sealMediaFile(photoFile)
+                                } catch (e: Exception) {
+                                    Log.w(TAG, "Failed to seal emergency photo for the vault", e)
+                                    photoFile
+                                }
+                            }
+                            storageRepository.refreshPhotoCount()
+                            EmergencyPhotoCaptureController.onPhotoSaved(finalFile)
+                            updateNotification("Emergency photo saved (${EmergencyPhotoCaptureController.photoCount.value})")
+                            delay(200L)
                             stopPhotoSession("Single-shot photo completed successfully")
                         }
                     }
@@ -232,13 +251,17 @@ class EmergencyPhotoService : Service(), LifecycleOwner {
         photoTickerJob?.cancel()
         photoTickerJob = null
 
+        // Unbind only our own use case (never unbindAll) and only on the main thread.
         try {
-            cameraProvider?.unbindAll()
+            imageCapture?.let { cameraProvider?.unbind(it) }
         } catch (_: Exception) {}
+        imageCapture = null
 
         releaseWakeLock()
         EmergencyPhotoCaptureController.onPhotoCaptureStopped()
-        stopForeground(STOP_FOREGROUND_REMOVE)
+        try {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+        } catch (_: Exception) {}
         stopSelf()
     }
 
@@ -273,12 +296,12 @@ class EmergencyPhotoService : Service(), LifecycleOwner {
             Intent(this, EmergencyPhotoService::class.java).apply {
                 action = ACTION_STOP_PHOTO_CAPTURE
             },
-            PendingIntent.FLAG_IMMUTABLE
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("System Service")
-            .setContentText("Running in background")
+            .setContentTitle(if (stealthNotifications) "System Service" else "Silent Guard")
+            .setContentText(if (stealthNotifications) "Running in background" else contentText)
             .setSmallIcon(R.drawable.ic_transparent)
             .setContentIntent(pendingIntent)
             .setOngoing(true)
@@ -286,6 +309,7 @@ class EmergencyPhotoService : Service(), LifecycleOwner {
             .setVisibility(NotificationCompat.VISIBILITY_SECRET)
             .setShowWhen(false)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .addAction(android.R.drawable.ic_media_pause, "Stop", stopIntent)
             .build()
     }
 

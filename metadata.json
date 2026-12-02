@@ -1,8 +1,6 @@
 {
   "name": "Silent Guard",
-  "description": "Personal safety and background video recording application with customizable launcher aliases and local encrypted vault.",
+  "description": "Personal safety app for discreet video, audio and photo recording with a launcher disguise and an on-device vault. Vault media is encrypted at rest with a key held in the Android Keystore; the app makes no network calls.",
   "requestFramePermissions": [],
-  "majorCapabilities": [
-    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
-  ]
+  "majorCapabilities": []
 }

@@ -2,9 +2,11 @@ package com.example.audio
 
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.util.Log
 import com.example.service.EmergencyAudioService
+import com.example.trigger.TriggerServiceStarter
+import com.example.trigger.TriggerStartRequest
+import com.example.trigger.TriggerTarget
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -53,14 +55,13 @@ object EmergencyAudioRecordingController {
 
     fun startRecording(context: Context) {
         if (_isRecording.value) return
-        val intent = Intent(context, EmergencyAudioService::class.java).apply {
-            action = EmergencyAudioService.ACTION_START_AUDIO
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            context.startForegroundService(intent)
-        } else {
-            context.startService(intent)
-        }
+        // Crash-safe: direct start when visible, otherwise visible-activity hand-off /
+        // tap-to-start notification (background FGS starts are blocked on Android 12+).
+        val outcome = TriggerServiceStarter.start(
+            context,
+            TriggerStartRequest(target = TriggerTarget.AUDIO, reason = "Emergency audio")
+        )
+        Log.i(TAG, "Emergency audio start outcome: $outcome")
     }
 
     fun stopRecording(context: Context) {
@@ -68,7 +69,13 @@ object EmergencyAudioRecordingController {
         val intent = Intent(context, EmergencyAudioService::class.java).apply {
             action = EmergencyAudioService.ACTION_STOP_AUDIO
         }
-        context.startService(intent)
+        try {
+            context.startService(intent)
+        } catch (e: IllegalStateException) {
+            Log.e(TAG, "Could not deliver stop to EmergencyAudioService", e)
+        } catch (e: SecurityException) {
+            Log.e(TAG, "Could not deliver stop to EmergencyAudioService", e)
+        }
     }
 
     fun toggleRecording(context: Context) {

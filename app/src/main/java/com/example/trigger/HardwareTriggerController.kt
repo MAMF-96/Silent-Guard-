@@ -1,8 +1,7 @@
 package com.example.trigger
 
 import android.content.Context
-import android.content.Intent
-import android.os.Build
+import android.media.AudioManager
 import android.os.SystemClock
 import android.util.Log
 import com.example.audio.EmergencyAudioRecordingController
@@ -10,12 +9,8 @@ import com.example.camera.EmergencyPhotoCaptureController
 import com.example.data.datastore.PreferencesRepository
 import com.example.data.datastore.UserSettings
 import com.example.emergency.EmergencyAlertManager
-import com.example.emergency.EmergencyContact
 import com.example.recording.RecordingSessionController
 import com.example.recording.RecordingState
-import com.example.service.RecordingService
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,6 +20,13 @@ import kotlinx.coroutines.launch
 object HardwareTriggerController {
 
     private const val TAG = "HardwareTriggerController"
+
+    /**
+     * Minimum spacing between two accepted key steps. With a single real KeyEvent source
+     * (AccessibilityService in background, Activity.dispatchKeyEvent in foreground) this only
+     * guards against accidental double delivery; deliberate taps are always > 100ms apart.
+     */
+    const val KEY_DEBOUNCE_MS: Long = 100L
 
     // Sequence A: Emergency Video (Primary)
     val detectorA = HardwareButtonSequenceDetector(sequenceType = HardwareSequenceType.DOWN_UP_DOWN)
@@ -99,7 +101,7 @@ object HardwareTriggerController {
         if (!isInitialized) {
             isInitialized = true
             val repository = repo ?: PreferencesRepository(context.applicationContext)
-            CoroutineScope(Dispatchers.IO).launch {
+            TriggerServiceStarter.scope.launch {
                 repository.userSettingsFlow.collect { settings ->
                     configureDetector(settings)
                 }
@@ -154,11 +156,18 @@ object HardwareTriggerController {
     ): SequenceResult {
         ensureConfigured(context, preferencesRepository)
 
-        // Drop duplicate callback within 100ms (e.g. MediaSession + ContentObserver dual report)
-        if (currentTimeMs - lastKeyStepTimestamp < 100L) {
+        // Drop accidental duplicate delivery of the same press
+        if (currentTimeMs - lastKeyStepTimestamp < KEY_DEBOUNCE_MS) {
             return SequenceResult.IgnoredDebounce
         }
         lastKeyStepTimestamp = currentTimeMs
+
+        // Call filter: volume keys during a call/ringing adjust call or ring volume - never a trigger
+        if (isTelephonyAudioActive(context)) {
+            Log.d(TAG, "Ignored key step $step: call audio mode active")
+            notifyCallTeardown()
+            return SequenceResult.IgnoredDebounce
+        }
 
         // Telephony Call Hangup Filter: Drop synthetic volume events during call teardown
         if (isCallTeardownActive(currentTimeMs)) {
@@ -217,10 +226,10 @@ object HardwareTriggerController {
     }
 
     fun executeVideoTriggerAction(context: Context, preferencesRepository: PreferencesRepository? = null) {
-        val repo = preferencesRepository ?: PreferencesRepository(context.applicationContext)
-        CoroutineScope(Dispatchers.IO).launch {
+        val appContext = context.applicationContext
+        val repo = preferencesRepository ?: PreferencesRepository(appContext)
+        TriggerServiceStarter.scope.launch {
             val settings = repo.userSettingsFlow.first()
-            val contacts = EmergencyContact.decodeList(settings.emergencyContactsJson)
 
             val isCurrentlyRecording = RecordingSessionController.recordingState.value is RecordingState.Active ||
                     RecordingSessionController.recordingState.value is RecordingState.Starting ||
@@ -228,52 +237,72 @@ object HardwareTriggerController {
 
             if (isCurrentlyRecording) {
                 Log.w(TAG, "HARDWARE TRIGGER: Video recording ACTIVE -> Switching OFF")
-                RecordingSessionController.stopRecording(context.applicationContext, "Hardware Key Trigger (Toggle Off)")
+                RecordingSessionController.stopRecording(appContext, "Hardware Key Trigger (Toggle Off)")
                 if (settings.discreetVibrationEnabled) {
-                    EmergencyAlertManager.triggerDiscreetStopHaptic(context.applicationContext)
+                    EmergencyAlertManager.triggerDiscreetStopHaptic(appContext)
                 }
                 return@launch
             }
 
-            Log.w(TAG, "HARDWARE TRIGGER: Video recording OFF -> Starting Recording")
             if (settings.discreetVibrationEnabled) {
-                EmergencyAlertManager.triggerDiscreetStartHaptic(context.applicationContext)
+                EmergencyAlertManager.triggerDiscreetStartHaptic(appContext)
             }
 
-            val recordIntent = Intent(context, RecordingService::class.java).apply {
-                action = RecordingService.ACTION_START_RECORDING
-                putExtra(RecordingService.EXTRA_AUDIO_ENABLED, settings.recordAudio)
-                putExtra(RecordingService.EXTRA_FACING, settings.preferredLens)
-            }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(recordIntent)
-            } else {
-                context.startService(recordIntent)
-            }
+            Log.w(TAG, "HARDWARE TRIGGER: Video recording OFF -> Starting Recording")
+            val outcome = TriggerServiceStarter.start(
+                appContext,
+                TriggerStartRequest(
+                    target = TriggerTarget.VIDEO,
+                    audioEnabled = settings.recordAudio,
+                    facing = settings.preferredLens,
+                    reason = "Hardware Key Trigger"
+                )
+            )
+            Log.i(TAG, "Video trigger start outcome: $outcome")
         }
     }
 
     private fun executePhotoTriggerAction(context: Context) {
         Log.w(TAG, "HARDWARE TRIGGER: Snapping emergency photo")
-        EmergencyPhotoCaptureController.captureSinglePhoto(context, "Hardware Key Trigger Sequence B")
+        try {
+            EmergencyPhotoCaptureController.captureSinglePhoto(context.applicationContext, "Hardware Key Trigger Sequence B")
+        } catch (e: RuntimeException) {
+            Log.e(TAG, "Emergency photo trigger failed", e)
+        }
     }
 
     private fun executeAudioTriggerAction(context: Context, preferencesRepository: PreferencesRepository?) {
-        val repo = preferencesRepository ?: PreferencesRepository(context.applicationContext)
-        CoroutineScope(Dispatchers.IO).launch {
+        val appContext = context.applicationContext
+        val repo = preferencesRepository ?: PreferencesRepository(appContext)
+        TriggerServiceStarter.scope.launch {
             val settings = repo.userSettingsFlow.first()
             val isAudioActive = EmergencyAudioRecordingController.isRecording.value
 
             if (settings.discreetVibrationEnabled) {
                 if (isAudioActive) {
-                    EmergencyAlertManager.triggerDiscreetStopHaptic(context.applicationContext)
+                    EmergencyAlertManager.triggerDiscreetStopHaptic(appContext)
                 } else {
-                    EmergencyAlertManager.triggerDiscreetStartHaptic(context.applicationContext)
+                    EmergencyAlertManager.triggerDiscreetStartHaptic(appContext)
                 }
             }
 
             Log.w(TAG, "HARDWARE TRIGGER: Toggling emergency audio recording (currently active=$isAudioActive)")
-            EmergencyAudioRecordingController.toggleRecording(context.applicationContext)
+            EmergencyAudioRecordingController.toggleRecording(appContext)
+        }
+    }
+
+    /**
+     * True while the phone is ringing or in a call (or VoIP call). Volume keys then control
+     * call/ring volume and must never count toward a trigger. Needs no permission.
+     */
+    private fun isTelephonyAudioActive(context: Context): Boolean {
+        val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return false
+        return when (audioManager.mode) {
+            AudioManager.MODE_IN_CALL,
+            AudioManager.MODE_IN_COMMUNICATION,
+            AudioManager.MODE_RINGTONE,
+            AudioManager.MODE_CALL_SCREENING -> true
+            else -> false
         }
     }
 

@@ -17,10 +17,8 @@ import com.example.recording.RecordingState
 import com.example.storage.StorageRepository
 import com.example.storage.StorageStatus
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 class MainViewModel(
@@ -33,9 +31,6 @@ class MainViewModel(
 
     val recordingState: StateFlow<RecordingState> = RecordingSessionController.recordingState
 
-    val emergencyAlertState: StateFlow<com.example.emergency.EmergencyAlertState> =
-        com.example.emergency.EmergencyAlertManager.alertState
-
     val isHardwareTriggerServiceRunning: StateFlow<Boolean> =
         com.example.trigger.HardwareTriggerController.isServiceRunning
 
@@ -45,8 +40,13 @@ class MainViewModel(
     val hardwareTriggerCount: StateFlow<Int> =
         com.example.trigger.HardwareTriggerController.triggerCount
 
-    val userSettings: StateFlow<UserSettings> = preferencesRepository.userSettingsFlow
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UserSettings())
+    // K6: settings are collected eagerly into a MutableStateFlow; [settingsLoaded] flips to true only
+    // after the first real emission so the empty default UserSettings() never drives unlocked UI.
+    private val _userSettings = MutableStateFlow(UserSettings())
+    val userSettings: StateFlow<UserSettings> = _userSettings.asStateFlow()
+
+    private val _settingsLoaded = MutableStateFlow(false)
+    val settingsLoaded: StateFlow<Boolean> = _settingsLoaded.asStateFlow()
 
     val vaultPhotoCount: StateFlow<Int> = storageRepository.vaultPhotoCountFlow
 
@@ -80,6 +80,8 @@ class MainViewModel(
         readBatteryLevel()
         viewModelScope.launch {
             preferencesRepository.userSettingsFlow.collect { settings ->
+                _userSettings.value = settings
+                _settingsLoaded.value = true
                 com.example.trigger.HardwareTriggerController.configureDetector(settings)
             }
         }
@@ -130,14 +132,6 @@ class MainViewModel(
     }
 
 
-
-    fun triggerEmergencySOS() {
-        toggleRecording()
-    }
-
-    fun dismissEmergencyAlert() {
-        com.example.emergency.EmergencyAlertManager.dismissAlert(context)
-    }
 
     fun resetRecordingError() {
         com.example.recording.RecordingSessionController.resetToIdle()

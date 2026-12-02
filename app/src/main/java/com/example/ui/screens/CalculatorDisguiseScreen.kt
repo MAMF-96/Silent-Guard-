@@ -22,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,6 +37,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.datastore.UserSettings
 import com.example.security.AppSecurityManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.DecimalFormat
 
 @Composable
@@ -64,7 +68,15 @@ fun CalculatorDisguiseScreen(
 
     val decimalFormat = remember { DecimalFormat("#,###.########") }
 
-    fun checkSecretPin(enteredDigits: String): Boolean {
+    val scope = rememberCoroutineScope()
+    var isCheckingPin by remember { mutableStateOf(false) }
+
+    /**
+     * S3: the PIN is only evaluated on an explicit "=" press of exactly the digits typed
+     * (no sliding window). Failures and lockout are tracked persistently by AppSecurityManager;
+     * when locked out the calculator simply behaves as a calculator.
+     */
+    fun checkSecretPin(enteredDigits: String) {
         val storedRealHash = if (userSettings.pinCodeHash.isNotBlank()) {
             userSettings.pinCodeHash
         } else {
@@ -73,17 +85,22 @@ fun CalculatorDisguiseScreen(
         if (storedRealHash.isBlank()) {
             // Failsafe: if no security PIN configured, unlock immediately to never trap user
             onSecretUnlock()
-            return true
+            return
         }
-        val outcome = AppSecurityManager.evaluatePinEntry(enteredDigits, storedRealHash, context)
-        return when (outcome) {
-            AppSecurityManager.UnlockType.REAL_UNLOCKED,
-            AppSecurityManager.UnlockType.DECOY_UNLOCKED,
-            AppSecurityManager.UnlockType.PANIC_WIPE_TRIGGERED -> {
-                onSecretUnlock()
-                true
+        if (isCheckingPin) return
+        isCheckingPin = true
+        scope.launch {
+            val outcome = withContext(Dispatchers.Default) {
+                AppSecurityManager.evaluatePinEntry(enteredDigits, storedRealHash, context)
             }
-            AppSecurityManager.UnlockType.FAILED -> false
+            isCheckingPin = false
+            when (outcome) {
+                AppSecurityManager.UnlockType.REAL_UNLOCKED,
+                AppSecurityManager.UnlockType.DECOY_UNLOCKED,
+                AppSecurityManager.UnlockType.PANIC_WIPE_TRIGGERED -> onSecretUnlock()
+                AppSecurityManager.UnlockType.FAILED,
+                AppSecurityManager.UnlockType.LOCKED_OUT -> Unit
+            }
         }
     }
 
@@ -108,16 +125,6 @@ fun CalculatorDisguiseScreen(
             }
         }
 
-        // Auto-unlock if raw sequence matches secret PIN
-        if (previousValue == null && pendingOperator == null) {
-            if (digitBuffer.length >= 4 && checkSecretPin(digitBuffer.takeLast(4))) {
-                return
-            }
-            val clean = displayValue.replace(",", "").replace(".", "").trim()
-            if (clean.length == 4 && checkSecretPin(clean)) {
-                return
-            }
-        }
     }
 
     fun onDot() {
@@ -161,31 +168,13 @@ fun CalculatorDisguiseScreen(
     }
 
     fun onEquals() {
-        // Collect all potential candidate inputs for PIN matching
-        val candidates = linkedSetOf<String>()
-        if (digitBuffer.isNotBlank()) {
-            candidates.add(digitBuffer)
-            if (digitBuffer.length >= 4) candidates.add(digitBuffer.takeLast(4))
-            if (digitBuffer.length >= 6) candidates.add(digitBuffer.takeLast(6))
-        }
-
-        val cleanNumberStr = displayValue.replace(",", "").replace(".", "").trim()
-        if (cleanNumberStr.isNotBlank()) {
-            candidates.add(cleanNumberStr)
-            if (cleanNumberStr.length >= 4) candidates.add(cleanNumberStr.takeLast(4))
-            if (cleanNumberStr.length >= 6) candidates.add(cleanNumberStr.takeLast(6))
-        }
-
-        // Specific support for all-zeroes PINs like "0000"
-        if (displayValue == "0" || cleanNumberStr == "0" || digitBuffer.all { it == '0' }) {
-            candidates.add("0000")
-            candidates.add("000000")
-        }
-
-        for (candidate in candidates) {
-            if (candidate.isNotBlank() && checkSecretPin(candidate)) {
-                return
-            }
+        // Secret PIN: "=" pressed right after typing 4-8 digits with no pending operation.
+        if (previousValue == null && pendingOperator == null && AppSecurityManager.isValidPinFormat(digitBuffer)) {
+            val candidate = digitBuffer
+            digitBuffer = ""
+            isNewEntry = true
+            checkSecretPin(candidate)
+            return
         }
 
         // Standard calculator evaluation
@@ -208,11 +197,13 @@ fun CalculatorDisguiseScreen(
     }
 
     fun onToggleSign() {
+        digitBuffer = ""
         val current = displayValue.toDoubleOrNull() ?: return
         displayValue = decimalFormat.format(-current)
     }
 
     fun onPercent() {
+        digitBuffer = ""
         val current = displayValue.toDoubleOrNull() ?: return
         displayValue = decimalFormat.format(current / 100.0)
         isNewEntry = true
