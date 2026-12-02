@@ -1,7 +1,7 @@
 # Android CI for Silent-Guard-.
 # Versions in this file mirror the repo:
 #   AGP 9.1.1 / Kotlin 2.2.10 (gradle/libs.versions.toml) -> JDK 21 (AGP needs 17+)
-#   compileSdk 36                                          -> platforms;android-36
+#   compileSdk 36 (minor 1)                                -> platforms;android-36 + android-36.1
 #   Gradle 9.3.1 (gradle/wrapper/gradle-wrapper.properties) -> used only if ./gradlew is absent
 name: Android CI
 
@@ -38,13 +38,16 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          # Default "tools" package no longer exists in current cmdline-tools.
+          packages: "platform-tools"
 
       - name: Install SDK platform and build-tools
         run: |
           # Accept licenses non-interactively. The subshell keeps `yes` SIGPIPE
           # from failing the step under pipefail.
           (yes 2>/dev/null || true) | sdkmanager --licenses > /dev/null
-          sdkmanager "platforms;android-36" "build-tools;36.0.0"
+          sdkmanager "platforms;android-36" "platforms;android-36.1" "build-tools;36.0.0"
 
       # Installs the Gradle version below and puts `gradle` on PATH.
       # Used only when the repo has no ./gradlew wrapper.
