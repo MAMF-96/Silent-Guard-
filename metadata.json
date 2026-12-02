@@ -1,0 +1,8 @@
+{
+  "name": "Silent Guard",
+  "description": "Personal safety and background video recording application with customizable launcher aliases and local encrypted vault.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

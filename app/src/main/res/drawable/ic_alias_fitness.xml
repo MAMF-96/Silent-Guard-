@@ -1,0 +1,40 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Magenta Heart -->
+    <path
+        android:fillColor="#C2185B"
+        android:pathData="M54,64 L49,59 C31,43 19,32 19,19 C19,8.5 27.5,0 38,0 C44,0 49.7,2.8 54,7.2 C58.3,2.8 64,0 70,0 C80.5,0 89,8.5 89,19 C89,32 77,43 59,59 Z" />
+
+    <!-- Yellow Horizontal ECG Pulse Line through the Heart -->
+    <path
+        android:strokeColor="#FFD600"
+        android:strokeWidth="5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M4,38 L30,38 L38,20 L48,50 L56,26 L64,44 L70,38 L104,38" />
+
+    <!-- Dumbbell / Barbell Underneath the Heart (Dark Charcoal) -->
+    <!-- Left Weight Plates -->
+    <path
+        android:fillColor="#263238"
+        android:pathData="M8,68 h12 c3,0 5,2 5,5 v24 c0,3 -2,5 -5,5 H8 c-3,0 -5,-2 -5,-5 V73 c0,-3 2,-5 5,-5 z" />
+    <path
+        android:fillColor="#37474F"
+        android:pathData="M23,73 h6 c2,0 3,1 3,3 v14 c0,2 -1,3 -3,3 h-6 c-2,0 -3,-1 -3,-3 V76 c0,-2 1,-3 3,-3 z" />
+
+    <!-- Right Weight Plates -->
+    <path
+        android:fillColor="#263238"
+        android:pathData="M88,68 h12 c3,0 5,2 5,5 v24 c0,3 -2,5 -5,5 H88 c-3,0 -5,-2 -5,-5 V73 c0,-3 2,-5 5,-5 z" />
+    <path
+        android:fillColor="#37474F"
+        android:pathData="M76,73 h6 c2,0 3,1 3,3 v14 c0,2 -1,3 -3,3 h-6 c-2,0 -3,-1 -3,-3 V76 c0,-2 1,-3 3,-3 z" />
+
+    <!-- Central Barbell Shaft Connecting Plates -->
+    <path
+        android:fillColor="#263238"
+        android:pathData="M28,78 h52 c2,0 4,1.8 4,4 s-2,4 -4,4 H28 c-2,0 -4,-1.8 -4,-4 s2,-4 4,-4 z" />
+</vector>

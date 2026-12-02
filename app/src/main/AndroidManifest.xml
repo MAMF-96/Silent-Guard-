@@ -1,0 +1,326 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Permissions required for Safety & Background Recording -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <uses-permission android:name="android.permission.USE_FINGERPRINT" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
+
+    <application
+        android:allowBackup="true"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.MyApplication">
+
+        <!-- Primary Activity (Target for all aliases) -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTop"
+            android:screenOrientation="portrait"
+            android:theme="@style/Theme.MyApplication"
+            tools:ignore="LockedOrientationActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+            </intent-filter>
+        </activity>
+
+        <!-- 1. Default Profile Alias -->
+        <activity-alias
+            android:name=".AliasDefault"
+            android:enabled="true"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:icon="@mipmap/ic_launcher"
+            android:roundIcon="@mipmap/ic_launcher_round"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- 2. Calculator Profile Alias -->
+        <activity-alias
+            android:name=".AliasCalculator"
+            android:enabled="false"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:icon="@drawable/ic_alias_calculator"
+            android:label="@string/alias_calculator_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- 3. Notes Profile Alias -->
+        <activity-alias
+            android:name=".AliasNotes"
+            android:enabled="false"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:icon="@drawable/ic_alias_notes"
+            android:label="@string/alias_notes_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- 4. Weather Profile Alias -->
+        <activity-alias
+            android:name=".AliasWeather"
+            android:enabled="false"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:icon="@drawable/ic_alias_weather"
+            android:label="@string/alias_weather_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- 5. System Tools Profile Alias -->
+        <activity-alias
+            android:name=".AliasSettings"
+            android:enabled="false"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:icon="@drawable/ic_alias_settings"
+            android:label="@string/alias_settings_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- 6. File Manager Profile Alias -->
+        <activity-alias
+            android:name=".AliasFiles"
+            android:enabled="false"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:icon="@drawable/ic_alias_files"
+            android:label="@string/alias_files_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- 7. Fitness Tracker Profile Alias -->
+        <activity-alias
+            android:name=".AliasFitness"
+            android:enabled="false"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:icon="@drawable/ic_alias_fitness"
+            android:label="@string/alias_fitness_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- 8. Daily Tasks Profile Alias -->
+        <activity-alias
+            android:name=".AliasTasks"
+            android:enabled="false"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:icon="@drawable/ic_alias_tasks"
+            android:label="@string/alias_tasks_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- 9. Voice Recorder Profile Alias -->
+        <activity-alias
+            android:name=".AliasAudio"
+            android:enabled="false"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:icon="@drawable/ic_alias_audio"
+            android:label="@string/alias_audio_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- 10. Clock & Timer Profile Alias -->
+        <activity-alias
+            android:name=".AliasClock"
+            android:enabled="false"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:icon="@drawable/ic_alias_clock"
+            android:label="@string/alias_clock_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- 11. Google Calendar Profile Alias -->
+        <activity-alias
+            android:name=".AliasCalendar"
+            android:enabled="false"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:icon="@drawable/ic_alias_calendar"
+            android:label="@string/alias_calendar_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- 12. Agenda Calendar Profile Alias -->
+        <activity-alias
+            android:name=".AliasCalendarFlip"
+            android:enabled="false"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:icon="@drawable/ic_alias_calendar_flip"
+            android:label="@string/alias_calendar_agenda_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- 13. Silent Shield Emblem Profile Alias -->
+        <activity-alias
+            android:name=".AliasShieldEmblem"
+            android:enabled="false"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:icon="@drawable/ic_shield_emblem"
+            android:label="@string/alias_shield_emblem_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- 14. Silent Shield Apex Profile Alias -->
+        <activity-alias
+            android:name=".AliasShieldApex"
+            android:enabled="false"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:icon="@drawable/ic_shield_apex"
+            android:label="@string/alias_shield_apex_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- Background Safety Recording Service -->
+        <service
+            android:name=".service.RecordingService"
+            android:exported="false"
+            android:foregroundServiceType="camera|microphone" />
+
+        <!-- Background Emergency Photo Capture Service -->
+        <service
+            android:name=".service.EmergencyPhotoService"
+            android:exported="false"
+            android:foregroundServiceType="camera" />
+
+        <!-- Background Emergency Audio Recording Service -->
+        <service
+            android:name=".service.EmergencyAudioService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+
+        <!-- Background Hardware Button Sequence Listener Service -->
+        <service
+            android:name=".service.HardwareTriggerService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse|mediaPlayback">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Hardware emergency button detector and silent safety alert guardian" />
+        </service>
+
+        <!-- Quick Settings Stealth Record Tile -->
+        <service
+            android:name=".service.QuickRecordTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_record"
+            android:label="@string/tile_record_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+
+        <!-- Receiver to arm Hardware Trigger on device boot if configured -->
+        <receiver
+            android:name=".receiver.BootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
+    </application>
+
+</manifest>

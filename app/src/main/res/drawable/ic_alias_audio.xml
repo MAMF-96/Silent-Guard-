@@ -1,0 +1,35 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Left Sound Wave Bars (Orange) -->
+    <path
+        android:fillColor="#FF9800"
+        android:pathData="M16,16 h5 c2,0 3.5,1.5 3.5,3.5 v30 c0,2 -1.5,3.5 -3.5,3.5 h-5 c-2,0 -3.5,-1.5 -3.5,-3.5 v-30 c0,-2 1.5,-3.5 3.5,-3.5 z" />
+    <path
+        android:fillColor="#FF9800"
+        android:pathData="M27,24 h5 c2,0 3.5,1.5 3.5,3.5 v20 c0,2 -1.5,3.5 -3.5,3.5 h-5 c-2,0 -3.5,-1.5 -3.5,-3.5 v-20 c0,-2 1.5,-3.5 3.5,-3.5 z" />
+
+    <!-- Right Sound Wave Bars (Orange) -->
+    <path
+        android:fillColor="#FF9800"
+        android:pathData="M76,24 h5 c2,0 3.5,1.5 3.5,3.5 v20 c0,2 -1.5,3.5 -3.5,3.5 h-5 c-2,0 -3.5,-1.5 -3.5,-3.5 v-20 c0,-2 1.5,-3.5 3.5,-3.5 z" />
+    <path
+        android:fillColor="#FF9800"
+        android:pathData="M87,16 h5 c2,0 3.5,1.5 3.5,3.5 v30 c0,2 -1.5,3.5 -3.5,3.5 h-5 c-2,0 -3.5,-1.5 -3.5,-3.5 v-30 c0,-2 1.5,-3.5 3.5,-3.5 z" />
+
+    <!-- Central Microphone Yellow Capsule Body -->
+    <path
+        android:fillColor="#FFCA28"
+        android:pathData="M54,10 c10.5,0 19,8.5 19,19 v24 c0,10.5 -8.5,19 -19,19 c-10.5,0 -19,-8.5 -19,-19 V29 c0,-10.5 8.5,-19 19,-19 z" />
+    <!-- Yellow capsule highlight reflection -->
+    <path
+        android:fillColor="#FFE082"
+        android:pathData="M48,15 c0,-2.5 2.5,-5 6,-5 c2,0 3,1 3,2 c0,1.5 -1.5,2.5 -3,3 c-3,1 -6,3 -6,6 z" />
+
+    <!-- Blue U-shaped Cradle Holder -->
+    <path
+        android:fillColor="#0288D1"
+        android:pathData="M31,44 c0,13 9.8,23.5 22.5,24.3 V80 H43 c-2.5,0 -4.5,2 -4.5,4.5 s2,4.5 4.5,4.5 h22 c2.5,0 4.5,-2 4.5,-4.5 s-2,-4.5 -4.5,-4.5 H54.5 v-11.7 C67.2,67.5 77,57 77,44 h-7 c0,9.4 -7.6,17 -17,17 s-17,-7.6 -17,-17 H31 z" />
+</vector>

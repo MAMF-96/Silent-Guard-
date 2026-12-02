@@ -1,0 +1,99 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Tactical Shield Outer Bevel / Frame (Electric Cyan Cyber Rim) -->
+    <path
+        android:fillColor="#00E5FF"
+        android:pathData="M54,18 L82,24 L82,52 C82,70 69,84 54,90 C39,84 26,70 26,52 L26,24 Z" />
+
+    <!-- Tactical Shield Inner Dark Obsidian Armor Plate -->
+    <path
+        android:fillColor="#09101E"
+        android:pathData="M54,21 L79,27 L79,52 C79,68 67,81 54,87 C41,81 29,68 29,52 L29,27 Z" />
+
+    <!-- Shield Armor Left Chiseled Facet -->
+    <path
+        android:fillColor="#111D32"
+        android:pathData="M54,23 L31,28 L31,52 C31,66 42,78 54,84 Z" />
+
+    <!-- Shield Armor Right Chiseled Facet -->
+    <path
+        android:fillColor="#172744"
+        android:pathData="M54,23 L77,28 L77,52 C77,66 66,78 54,84 Z" />
+
+    <!-- Cyber Shield Top Reinforced Chevron Brow -->
+    <path
+        android:fillColor="#00E5FF"
+        android:pathData="M54,25 L68,29 L66,32 L54,29 L42,32 L40,29 Z" />
+
+    <!-- Left Wing Tactical Circuit Trace -->
+    <path
+        android:strokeColor="#00E5FF"
+        android:strokeWidth="1.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M35,42 L39,50 L35,58" />
+
+    <!-- Right Wing Tactical Circuit Trace -->
+    <path
+        android:strokeColor="#00E5FF"
+        android:strokeWidth="1.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M73,42 L69,50 L73,58" />
+
+    <!-- Camera Lens Outer Housing (Cyan Rim) -->
+    <path
+        android:fillColor="#00E5FF"
+        android:pathData="M54,51 m-18,0 a18,18 0 1,0 36,0 a18,18 0 1,0 -36,0" />
+
+    <!-- Camera Lens Titanium Chamfer Ring -->
+    <path
+        android:fillColor="#0B1324"
+        android:pathData="M54,51 m-15,0 a15,15 0 1,0 30,0 a15,15 0 1,0 -30,0" />
+
+    <!-- Camera Lens Inner Barrel Ring (Deep Navy) -->
+    <path
+        android:fillColor="#132B45"
+        android:pathData="M54,51 m-12,0 a12,12 0 1,0 24,0 a12,12 0 1,0 -24,0" />
+
+    <!-- Optical Aperture Blades Accent Lines -->
+    <path
+        android:strokeColor="#38BDF8"
+        android:strokeWidth="1"
+        android:strokeLineCap="round"
+        android:pathData="M46,45 L54,41 M60,45 L62,53 M58,58 L50,60 M46,55 L44,47" />
+
+    <!-- Central Camera Optical Core / Obsidian Sensor -->
+    <path
+        android:fillColor="#020812"
+        android:pathData="M54,51 m-7,0 a7,7 0 1,0 14,0 a7,7 0 1,0 -7,0" />
+
+    <!-- Camera Anti-Reflective Optical Glass Highlight Arc -->
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M50,47 c2,-2 5,-2 7,0 c0.8,0.8 0.4,1.8 -0.4,1.4 c-2,-0.8 -4,-0.8 -6,0 c-0.8,0.4 -1.2,-0.6 -0.6,-1.4 z" />
+
+    <!-- Central High-Tech Sensor Pupil Dot -->
+    <path
+        android:fillColor="#00E5FF"
+        android:pathData="M54,51 m-2,0 a2,2 0 1,0 4,0 a2,2 0 1,0 -4,0" />
+
+    <!-- Alert Accent: Tactical Alert Beacon LED Halo (Vibrant Crimson) -->
+    <path
+        android:fillColor="#FF1744"
+        android:pathData="M54,34 m-3.5,0 a3.5,3.5 0 1,0 7,0 a3.5,3.5 0 1,0 -7,0" />
+
+    <!-- Alert Accent: Tactical Alert Beacon Bright Core -->
+    <path
+        android:fillColor="#FF8A80"
+        android:pathData="M54,34 m-1.5,0 a1.5,1.5 0 1,0 3,0 a1.5,1.5 0 1,0 -3,0" />
+
+    <!-- Bottom Tactical Shield Reinforcement Anchor -->
+    <path
+        android:fillColor="#00E5FF"
+        android:pathData="M54,77 L58,72 L50,72 Z" />
+</vector>

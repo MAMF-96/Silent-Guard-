@@ -1,0 +1,56 @@
+<resources>
+    <string name="app_name">Silent Guard</string>
+    <string name="alias_calculator_label">Calculator</string>
+    <string name="alias_notes_label">Quick Notes</string>
+    <string name="alias_weather_label">Weather</string>
+    <string name="alias_settings_label">System Tools</string>
+    <string name="alias_files_label">File Manager</string>
+    <string name="alias_fitness_label">Fitness Tracker</string>
+    <string name="alias_tasks_label">Daily Tasks</string>
+    <string name="alias_audio_label">Voice Recorder</string>
+    <string name="alias_clock_label">Clock &amp; Timer</string>
+    <string name="alias_reader_label">Document Reader</string>
+    <string name="alias_compass_label">Compass</string>
+    <string name="alias_flashlight_label">Utility Light</string>
+    <string name="alias_calendar_label">Calendar</string>
+    <string name="alias_calendar_agenda_label">Agenda</string>
+    <string name="alias_shield_aegis_label">Silent Shield</string>
+    <string name="alias_shield_emblem_label">Silent Shield (Emblem)</string>
+    <string name="alias_shield_apex_label">Silent Shield (Apex)</string>
+
+    <!-- Notification -->
+    <string name="notification_channel_name">Safety Recording Service</string>
+    <string name="notification_channel_desc">Active background safety video recording session</string>
+    <string name="notification_title_recording">Silent Guard Active</string>
+    <string name="notification_text_recording">Safety recording in progress</string>
+    <string name="notification_action_stop">Stop Recording</string>
+    <string name="notification_action_open">Open Guard</string>
+
+    <!-- Dashboard -->
+    <string name="system_ready">SYSTEM SECURE &amp; READY</string>
+    <string name="system_recording">RECORDING ACTIVE</string>
+    <string name="start_recording">START RECORDING</string>
+    <string name="stop_recording">STOP RECORDING</string>
+    <string name="background_safety_mode">Background Safety Mode Active</string>
+    <string name="background_safety_desc">You may leave the app. Recording continues safely in the background.</string>
+
+    <!-- Vault -->
+    <string name="vault_title">Secure Vault</string>
+    <string name="vault_empty">No recordings saved yet.</string>
+    <string name="confirm_delete_title">Delete Recording</string>
+    <string name="confirm_delete_message">Are you sure you want to permanently delete this safety recording?</string>
+
+    <!-- Hardware Trigger Service & Emergency Alerts -->
+    <string name="trigger_channel_name">Hardware Button Guardian</string>
+    <string name="trigger_channel_desc">Listens for rapid hardware button sequences to initiate emergency alerts or recordings</string>
+    <string name="trigger_notif_title">Hardware Trigger Active</string>
+    <string name="trigger_notif_title_disguised">System Audio Enhancer</string>
+    <string name="trigger_notif_desc">Listening for emergency sequence (e.g. 3x volume clicks)</string>
+    <string name="trigger_notif_desc_disguised">Sound optimization service running</string>
+    <string name="accessibility_service_description">Allows Silent Guard to detect hardware volume button press sequences even when the screen is locked or in other apps to immediately trigger safety alerts and background video recording.</string>
+    <string name="emergency_alert_title">EMERGENCY ALERT TRIGGERED</string>
+    <string name="emergency_alert_desc">Silent Guard emergency protocol initiated via hardware key sequence.</string>
+    <string name="emergency_default_sos_msg">EMERGENCY ALERT: I triggered my Silent Guard emergency alert. Please check on me immediately!</string>
+    <string name="tile_record_label">Stealth Record</string>
+    <string name="tile_record_recording">Recording…</string>
+</resources>

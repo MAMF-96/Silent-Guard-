@@ -1,0 +1,271 @@
+package com.example.ui.viewmodel
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.media.MediaPlayer
+import android.net.Uri
+import android.widget.Toast
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.domain.usecase.DeleteRecordingUseCase
+import com.example.domain.usecase.GetRecordingsUseCase
+import com.example.storage.RecordingSegment
+import com.example.storage.StorageRepository
+import com.example.storage.StorageStatus
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+
+enum class VaultFilter { ALL, PHOTO, VIDEO, AUDIO }
+
+class VaultViewModel(
+    val storageRepository: StorageRepository,
+    private val getRecordingsUseCase: GetRecordingsUseCase,
+    private val deleteRecordingUseCase: DeleteRecordingUseCase
+) : ViewModel() {
+
+    private val _recordings = MutableStateFlow<List<RecordingSegment>>(emptyList())
+    val recordings: StateFlow<List<RecordingSegment>> = _recordings.asStateFlow()
+
+    private val _filter = MutableStateFlow(VaultFilter.ALL)
+    val filter: StateFlow<VaultFilter> = _filter.asStateFlow()
+
+    val filteredRecordings = kotlinx.coroutines.flow.combine(_recordings, _filter) { list, filter ->
+        when (filter) {
+            VaultFilter.ALL -> list
+            VaultFilter.PHOTO -> list.filter { it.fileName.endsWith(".jpg") }
+            VaultFilter.VIDEO -> list.filter { it.fileName.endsWith(".mp4") }
+            VaultFilter.AUDIO -> list.filter { it.fileName.endsWith(".m4a") }
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList<RecordingSegment>())
+
+    private val _storageStatus = MutableStateFlow<StorageStatus?>(null)
+    val storageStatus: StateFlow<StorageStatus?> = _storageStatus.asStateFlow()
+
+    private val _isLoading = MutableStateFlow(false)
+    val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
+
+    private val _isMultiSelectMode = MutableStateFlow(false)
+    val isMultiSelectMode: StateFlow<Boolean> = _isMultiSelectMode.asStateFlow()
+
+    private val _selectedIds = MutableStateFlow<Set<String>>(emptySet())
+    val selectedIds: StateFlow<Set<String>> = _selectedIds.asStateFlow()
+
+    private val _playingAudioId = MutableStateFlow<String?>(null)
+    val playingAudioId: StateFlow<String?> = _playingAudioId.asStateFlow()
+
+    private var mediaPlayer: MediaPlayer? = null
+    private val thumbnailCache = mutableMapOf<String, Bitmap>()
+
+    init {
+        loadVault()
+    }
+
+    fun loadVault() {
+        viewModelScope.launch {
+            _isLoading.value = true
+            if (com.example.security.AppSecurityManager.isDecoyMode.value) {
+                _recordings.value = emptyList()
+                _storageStatus.value = com.example.storage.StorageStatus(
+                    deviceAvailableBytes = 64L * 1024L * 1024L * 1024L,
+                    deviceTotalBytes = 128L * 1024L * 1024L * 1024L,
+                    vaultUsedBytes = 0L,
+                    quotaLimitBytes = -1L,
+                    warningThresholdReached = false,
+                    quotaExceeded = false
+                )
+            } else {
+                _recordings.value = getRecordingsUseCase.getRecordings()
+                _storageStatus.value = getRecordingsUseCase.getStorageStatus()
+                storageRepository.refreshPhotoCount()
+            }
+            _isLoading.value = false
+        }
+    }
+
+    fun setFilter(filter: VaultFilter) {
+        _filter.value = filter
+    }
+
+    fun toggleMultiSelectMode() {
+        val next = !_isMultiSelectMode.value
+        _isMultiSelectMode.value = next
+        if (!next) {
+            _selectedIds.value = emptySet()
+        }
+    }
+
+    fun exitMultiSelectMode() {
+        _isMultiSelectMode.value = false
+        _selectedIds.value = emptySet()
+    }
+
+    fun toggleItemSelection(id: String) {
+        val current = _selectedIds.value.toMutableSet()
+        if (current.contains(id)) {
+            current.remove(id)
+        } else {
+            current.add(id)
+        }
+        _selectedIds.value = current
+        if (current.isEmpty() && !_isMultiSelectMode.value) {
+            // Keep state consistent
+        }
+    }
+
+    fun selectAll() {
+        _selectedIds.value = _recordings.value.map { it.id }.toSet()
+    }
+
+    fun clearSelection() {
+        _selectedIds.value = emptySet()
+    }
+
+    fun deleteSelected(context: Context? = null) {
+        val targets = _recordings.value.filter { _selectedIds.value.contains(it.id) }
+        if (targets.isEmpty()) return
+
+        viewModelScope.launch {
+            var count = 0
+            for (item in targets) {
+                if (deleteRecordingUseCase(item.filePath)) {
+                    thumbnailCache.remove(item.id)
+                    count++
+                }
+            }
+            exitMultiSelectMode()
+            loadVault()
+            if (context != null && count > 0) {
+                Toast.makeText(context, "$count item(s) deleted from vault", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    fun shareSelected(context: Context) {
+        val targets = _recordings.value.filter { _selectedIds.value.contains(it.id) }
+        if (targets.isEmpty()) return
+
+        try {
+            val shareIntent = storageRepository.getBatchShareIntent(targets)
+            context.startActivity(android.content.Intent.createChooser(shareIntent, "Share ${targets.size} Vault Items"))
+        } catch (e: Exception) {
+            Toast.makeText(context, "Could not share items: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun exportSelected(context: Context) {
+        val targets = _recordings.value.filter { _selectedIds.value.contains(it.id) }
+        if (targets.isEmpty()) return
+
+        viewModelScope.launch {
+            val count = storageRepository.exportMultipleToPublicStorage(targets)
+            if (count > 0) {
+                Toast.makeText(context, "$count item(s) saved to device storage (Movies/Pictures/Music)", Toast.LENGTH_LONG).show()
+                exitMultiSelectMode()
+            } else {
+                Toast.makeText(context, "Failed to export selected items", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    fun togglePlayAudio(context: Context, recording: RecordingSegment) {
+        if (_playingAudioId.value == recording.id) {
+            stopAudioPlayback()
+            return
+        }
+        stopAudioPlayback()
+        try {
+            val mp = MediaPlayer().apply {
+                setDataSource(context, Uri.fromFile(recording.file))
+                prepare()
+                start()
+                setOnCompletionListener {
+                    _playingAudioId.value = null
+                }
+            }
+            mediaPlayer = mp
+            _playingAudioId.value = recording.id
+        } catch (e: Exception) {
+            Toast.makeText(context, "Error playing audio: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
+            _playingAudioId.value = null
+        }
+    }
+
+    fun stopAudioPlayback() {
+        try {
+            mediaPlayer?.stop()
+            mediaPlayer?.release()
+        } catch (_: Exception) {}
+        mediaPlayer = null
+        _playingAudioId.value = null
+    }
+
+    suspend fun getThumbnail(recording: RecordingSegment): Bitmap? {
+        thumbnailCache[recording.id]?.let { return it }
+        val bmp = storageRepository.getThumbnail(recording.file)
+        if (bmp != null) {
+            thumbnailCache[recording.id] = bmp
+        }
+        return bmp
+    }
+
+    fun deleteRecording(recording: RecordingSegment) {
+        if (_playingAudioId.value == recording.id) {
+            stopAudioPlayback()
+        }
+        viewModelScope.launch {
+            val deleted = deleteRecordingUseCase(recording.filePath)
+            if (deleted) {
+                thumbnailCache.remove(recording.id)
+                loadVault()
+            }
+        }
+    }
+
+    fun shareRecording(context: Context, recording: RecordingSegment) {
+        try {
+            val shareIntent = storageRepository.getShareIntent(recording)
+            context.startActivity(android.content.Intent.createChooser(shareIntent, "Share Safety Recording"))
+        } catch (e: Exception) {
+            Toast.makeText(context, "Could not open share sheet: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun playRecording(context: Context, recording: RecordingSegment) {
+        if (recording.fileName.endsWith(".m4a")) {
+            togglePlayAudio(context, recording)
+            return
+        }
+        try {
+            val playIntent = storageRepository.getPlayIntent(recording)
+            context.startActivity(playIntent)
+        } catch (e: Exception) {
+            Toast.makeText(context, "No media player application found", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun exportRecording(context: Context, recording: RecordingSegment) {
+        viewModelScope.launch {
+            val uri = storageRepository.exportToPublicStorage(recording)
+            if (uri != null) {
+                val dest = when {
+                    recording.fileName.endsWith(".jpg") -> "Pictures/SilentGuard"
+                    recording.fileName.endsWith(".m4a") -> "Music/SilentGuard"
+                    else -> "Movies/SilentGuard"
+                }
+                Toast.makeText(context, "Saved to $dest", Toast.LENGTH_LONG).show()
+            } else {
+                Toast.makeText(context, "Failed to export item", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        stopAudioPlayback()
+    }
+}
