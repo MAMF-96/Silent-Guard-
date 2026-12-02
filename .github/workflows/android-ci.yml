@@ -1,0 +1,111 @@
+# Android CI for Silent-Guard-.
+# Versions in this file mirror the repo:
+#   AGP 9.1.1 / Kotlin 2.2.10 (gradle/libs.versions.toml) -> JDK 21 (AGP needs 17+)
+#   compileSdk 36                                          -> platforms;android-36
+#   Gradle 9.3.1 (gradle/wrapper/gradle-wrapper.properties) -> used only if ./gradlew is absent
+name: Android CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# One run per ref; a newer push cancels the in-flight run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Lint, test, assemble (debug)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install SDK platform and build-tools
+        run: |
+          # Accept licenses non-interactively. The subshell keeps `yes` SIGPIPE
+          # from failing the step under pipefail.
+          (yes 2>/dev/null || true) | sdkmanager --licenses > /dev/null
+          sdkmanager "platforms;android-36" "build-tools;36.0.0"
+
+      # Installs the Gradle version below and puts `gradle` on PATH.
+      # Used only when the repo has no ./gradlew wrapper.
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.3.1"
+
+      - name: Select Gradle command
+        run: |
+          if [ -f ./gradlew ]; then
+            chmod +x ./gradlew
+            echo "GRADLE_CMD=./gradlew" >> "$GITHUB_ENV"
+          else
+            echo "GRADLE_CMD=gradle" >> "$GITHUB_ENV"
+          fi
+
+      # Stub so the secrets plugin finds a .env file. Creates an empty file only.
+      - name: Create .env stub
+        run: touch .env
+
+      - name: Lint (debug)
+        # Lint findings should not block the build.
+        continue-on-error: true
+        run: $GRADLE_CMD :app:lintDebug
+
+      - name: Unit tests (debug)
+        run: $GRADLE_CMD :app:testDebugUnitTest --stacktrace
+
+      - name: Assemble debug APK
+        run: $GRADLE_CMD :app:assembleDebug --stacktrace
+
+      # Upload steps run even when earlier steps fail, so reports are available.
+      - name: Upload unit test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-reports
+          path: app/build/reports/tests/
+          if-no-files-found: ignore
+
+      - name: Upload test results XML
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results-xml
+          path: app/build/test-results/
+          if-no-files-found: ignore
+
+      - name: Upload lint report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lint-report-debug
+          path: app/build/reports/lint-results-debug.html
+          if-no-files-found: ignore
+
+      - name: Upload debug APK
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: ignore
