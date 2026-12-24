@@ -42,13 +42,20 @@ is_recording() {
   adb shell dumpsys activity services "$PKG/$SVC" | grep -q "isForeground=true"
 }
 
-press() { adb shell input keyevent "$1"; sleep 0.25; }
+# Real hardware key events through the emulator console. `adb shell input keyevent` is
+# injected after accessibility key filtering, so the service would never see it.
+press() {
+  adb emu event send "EV_KEY:$1:1" "EV_SYN:0:0" >/dev/null
+  sleep 0.08
+  adb emu event send "EV_KEY:$1:0" "EV_SYN:0:0" >/dev/null
+  sleep 0.35
+}
 
 send_sequence() {
   # Default video sequence: Down - Up - Down.
-  press KEYCODE_VOLUME_DOWN
-  press KEYCODE_VOLUME_UP
-  press KEYCODE_VOLUME_DOWN
+  press KEY_VOLUMEDOWN
+  press KEY_VOLUMEUP
+  press KEY_VOLUMEDOWN
 }
 
 wait_recording() {
