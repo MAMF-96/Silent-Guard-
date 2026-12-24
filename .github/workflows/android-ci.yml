@@ -49,6 +49,15 @@ jobs:
           (yes 2>/dev/null || true) | sdkmanager --licenses > /dev/null
           sdkmanager "platforms;android-36" "platforms;android-36.1" "build-tools;36.0.0"
 
+      # Robolectric downloads its android-all jars at test time; cache them so a
+      # Maven Central rate limit (HTTP 429) can't fail the unit tests.
+      - name: Cache Robolectric jars
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: robolectric-
+
       # Installs the Gradle version below and puts `gradle` on PATH.
       # Used only when the repo has no ./gradlew wrapper.
       - name: Set up Gradle
@@ -75,7 +84,8 @@ jobs:
         run: $GRADLE_CMD :app:lintDebug
 
       - name: Unit tests (debug)
-        run: $GRADLE_CMD :app:testDebugUnitTest --stacktrace
+        # One retry: Robolectric's first jar download can hit a Maven Central rate limit.
+        run: $GRADLE_CMD :app:testDebugUnitTest --stacktrace || (sleep 60 && $GRADLE_CMD :app:testDebugUnitTest --stacktrace)
 
       - name: Assemble debug APK
         run: $GRADLE_CMD :app:assembleDebug --stacktrace

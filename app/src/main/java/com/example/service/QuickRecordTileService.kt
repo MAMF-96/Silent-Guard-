@@ -115,7 +115,9 @@ class QuickRecordTileService : TileService() {
         }
     }
 
+    // Only used below API 34, where the PendingIntent overload does not exist.
     @Suppress("DEPRECATION")
+    @android.annotation.SuppressLint("StartActivityAndCollapseDeprecated")
     private fun startLegacyActivityAndCollapse(intent: Intent) {
         startActivityAndCollapse(intent)
     }
