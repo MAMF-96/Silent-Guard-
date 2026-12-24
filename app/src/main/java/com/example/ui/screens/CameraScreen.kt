@@ -1,41 +1,50 @@
 package com.example.ui.screens
 
 import android.Manifest
+import android.content.Intent
+import android.hardware.display.DisplayManager
 import android.os.Build
+import android.text.format.DateFormat
 import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.Camera
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
-import androidx.camera.view.PreviewView
 import androidx.camera.lifecycle.awaitInstance
+import androidx.camera.view.PreviewView
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import android.content.Intent
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Cameraswitch
+import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material.icons.filled.Home
@@ -44,6 +53,7 @@ import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -51,12 +61,13 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -69,30 +80,45 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.foundation.clickable
-import com.example.camera.CameraFacing
-import com.example.camera.LensInfo
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import com.example.R
 import com.example.camera.LensType
-import com.example.permissions.PermissionManager
-import com.example.recording.RecordingState
 import com.example.camera.PhotoCaptureState
+import com.example.camera.VideoQualityOption
+import com.example.permissions.PermissionManager
+import com.example.recording.RecordingErrorType
+import com.example.recording.RecordingState
+import com.example.security.AppSecurityManager
 import com.example.ui.components.CyberCard
 import com.example.ui.components.EmergencyPhotoButton
 import com.example.ui.components.LensSelector
 import com.example.ui.components.TechBadge
-import com.example.ui.theme.AmberStatus
+import com.example.ui.components.rememberReducedMotion
 import com.example.ui.theme.LocalCustomTheme
-import com.example.ui.theme.RedEmergency
+import com.example.ui.theme.semantic
 import com.example.ui.viewmodel.CameraViewModel
-import com.example.security.AppSecurityManager
+import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.CancellationException
 
 @Composable
@@ -103,6 +129,11 @@ fun CameraScreen(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val theme = LocalCustomTheme.current
+    val danger = MaterialTheme.semantic.danger
+    val onDanger = MaterialTheme.semantic.onDanger
+    val warning = MaterialTheme.semantic.warning
+    val onWarning = MaterialTheme.semantic.onWarning
+    val reducedMotion = rememberReducedMotion()
 
     val availableLenses by viewModel.availableLenses.collectAsState()
     val selectedLens by viewModel.selectedLens.collectAsState()
@@ -148,6 +179,8 @@ fun CameraScreen(
     var currentPreviewUseCase by remember { mutableStateOf<Preview?>(null) }
     var cameraStatusNotice by remember { mutableStateOf<String?>(null) }
     var isStealthBlackScreen by remember { mutableStateOf(false) }
+    var showStopConfirm by remember { mutableStateOf(false) }
+    var dismissedError by remember { mutableStateOf<RecordingState.Error?>(null) }
 
     val previewView = remember {
         PreviewView(context).apply {
@@ -211,13 +244,13 @@ fun CameraScreen(
                 } catch (_: Exception) {}
             } else {
                 Log.w(TAG, "Camera selector not supported by hardware: ${currentLens.displayName}")
-                cameraStatusNotice = "Sensor not available on this device"
+                cameraStatusNotice = context.getString(R.string.camera_sensor_unavailable)
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Error binding camera preview", e)
-            cameraStatusNotice = "Camera in use or unavailable: ${e.localizedMessage}"
+            cameraStatusNotice = context.getString(R.string.camera_in_use)
         }
     }
 
@@ -231,6 +264,31 @@ fun CameraScreen(
         try {
             camera.cameraControl.setZoomRatio(target)
         } catch (_: Exception) {}
+    }
+
+    LaunchedEffect(isRecording) {
+        if (!isRecording) {
+            showStopConfirm = false
+            isStealthBlackScreen = false
+        }
+    }
+
+    // The activity is not recreated on rotation, so keep the preview's target rotation current.
+    // A display listener also catches 180-degree turns, which change no Configuration field.
+    DisposableEffect(currentPreviewUseCase) {
+        val displayManager = context.getSystemService(DisplayManager::class.java)
+        fun applyRotation() {
+            val rotation = previewView.display?.rotation ?: return
+            currentPreviewUseCase?.targetRotation = rotation
+        }
+        val listener = object : DisplayManager.DisplayListener {
+            override fun onDisplayAdded(displayId: Int) = Unit
+            override fun onDisplayRemoved(displayId: Int) = Unit
+            override fun onDisplayChanged(displayId: Int) = applyRotation()
+        }
+        displayManager.registerDisplayListener(listener, null)
+        applyRotation()
+        onDispose { displayManager.unregisterDisplayListener(listener) }
     }
 
     // Refresh permissions on resume and cleanup ONLY preview use case on disposal
@@ -266,15 +324,24 @@ fun CameraScreen(
     ) {
         // Mode 1: Active Background Recording Session is Running
         if (isRecording) {
+            val sessionStartedAt = remember(activeState?.sessionId) {
+                System.currentTimeMillis() - (activeState?.totalDurationMs ?: 0L)
+            }
+            val startedText = remember(sessionStartedAt) {
+                DateFormat.getTimeFormat(context).format(Date(sessionStartedAt))
+            }
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    // The black overlay covers these controls, so hide them from screen readers too.
+                    .then(if (isStealthBlackScreen) Modifier.clearAndSetSemantics {} else Modifier)
+                    .verticalScroll(rememberScrollState())
                     .padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
                 CyberCard(
-                    borderColor = RedEmergency,
+                    borderColor = danger,
                     isAlert = true,
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -283,39 +350,54 @@ fun CameraScreen(
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            text = "● BACKGROUND RECORDING ACTIVE",
-                            color = RedEmergency,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace
-                        )
+                        // Status chip
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = danger,
+                            contentColor = onDanger,
+                            modifier = Modifier.semantics(mergeDescendants = true) {
+                                liveRegion = LiveRegionMode.Polite
+                            }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(Icons.Filled.FiberManualRecord, contentDescription = null, modifier = Modifier.size(14.dp))
+                                Text(
+                                    text = stringResource(R.string.camera_recording_since, startedText),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
 
                         Text(
                             text = activeState?.formattedDuration ?: "00:00",
                             color = theme.textPrimary,
-                            fontSize = 40.sp,
+                            style = MaterialTheme.typography.displayMedium,
                             fontWeight = FontWeight.Black,
-                            fontFamily = FontFamily.Monospace,
-                            letterSpacing = 2.sp
+                            fontFamily = FontFamily.Monospace
                         )
 
                         Text(
-                            text = "Foreground service recording is active. Screen preview is paused to save battery.",
-                            color = theme.textMuted,
-                            fontSize = 12.sp,
-                            fontFamily = FontFamily.Monospace,
-                            lineHeight = 16.sp
+                            text = stringResource(R.string.camera_recording_note),
+                            color = theme.textSecondary,
+                            style = MaterialTheme.typography.bodyMedium,
+                            textAlign = TextAlign.Center
                         )
 
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             TechBadge(
-                                text = "SEGMENT #${activeState?.segmentIndex ?: 1}",
+                                text = stringResource(R.string.camera_segment, activeState?.segmentIndex ?: 1),
                                 accentColor = theme.primary
                             )
                             TechBadge(
-                                text = if (activeState?.audioEnabled == true) "AUDIO ON" else "AUDIO MUTED",
-                                accentColor = if (activeState?.audioEnabled == true) theme.primary else theme.textMuted
+                                text = stringResource(
+                                    if (activeState?.audioEnabled == true) R.string.camera_audio_on else R.string.camera_audio_muted
+                                ),
+                                accentColor = if (activeState?.audioEnabled == true) theme.primary else theme.textSecondary
                             )
                         }
 
@@ -325,13 +407,15 @@ fun CameraScreen(
                         ) {
                             FilledTonalButton(
                                 onClick = { isStealthBlackScreen = true },
+                                contentPadding = PaddingValues(8.dp),
                                 modifier = Modifier
                                     .weight(1f)
+                                    .heightIn(min = 48.dp)
                                     .testTag("stealth_black_screen_button")
                             ) {
                                 Icon(Icons.Filled.VisibilityOff, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("STEALTH SCREEN", fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                                Text(stringResource(R.string.camera_black_screen), textAlign = TextAlign.Center)
                             }
 
                             FilledTonalButton(
@@ -342,13 +426,15 @@ fun CameraScreen(
                                     }
                                     context.startActivity(homeIntent)
                                 },
+                                contentPadding = PaddingValues(8.dp),
                                 modifier = Modifier
                                     .weight(1f)
+                                    .heightIn(min = 48.dp)
                                     .testTag("minimize_to_background_button")
                             ) {
                                 Icon(Icons.Filled.Home, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("MINIMIZE APP", fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                                Text(stringResource(R.string.camera_minimize), textAlign = TextAlign.Center)
                             }
                         }
 
@@ -356,44 +442,46 @@ fun CameraScreen(
                             Button(
                                 onClick = { viewModel.capturePhoto() },
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = AmberStatus,
-                                    contentColor = Color.Black
+                                    containerColor = warning,
+                                    contentColor = onWarning
                                 ),
                                 shape = RoundedCornerShape(8.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(44.dp)
+                                    .heightIn(min = 48.dp)
                                     .testTag("lens_snap_photo_during_recording_button")
                             ) {
                                 Icon(Icons.Filled.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = if (isPhotoCapturing) "SNAPPING STILL PHOTO..." else "SNAP CONCURRENT PHOTO ($vaultPhotoCount)",
-                                    fontFamily = FontFamily.Monospace,
+                                    text = if (isPhotoCapturing) {
+                                        stringResource(R.string.camera_taking_photo)
+                                    } else {
+                                        stringResource(R.string.camera_take_photo_count, vaultPhotoCount)
+                                    },
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 11.sp
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
                                 )
                             }
                         }
 
+                        // Stopping asks for confirmation so one stray tap cannot end a recording.
                         Button(
-                            onClick = { viewModel.stopRecording() },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = RedEmergency,
-                                contentColor = Color.White
-                            ),
+                            onClick = { showStopConfirm = true },
+                            colors = ButtonDefaults.buttonColors(containerColor = danger, contentColor = onDanger),
                             shape = RoundedCornerShape(8.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(48.dp)
+                                .heightIn(min = 56.dp)
                                 .testTag("camera_screen_stop_button")
                         ) {
                             Icon(Icons.Filled.Stop, contentDescription = null)
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "STOP RECORDING SESSION",
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Bold
+                                text = stringResource(R.string.camera_stop),
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center
                             )
                         }
                     }
@@ -406,14 +494,13 @@ fun CameraScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(Color.Black)
-                        .clickable { isStealthBlackScreen = false },
+                        .clickable(role = Role.Button) { isStealthBlackScreen = false },
                     contentAlignment = Alignment.BottomCenter
                 ) {
                     Text(
-                        text = "Stealth Mode Active • Tap anywhere to wake",
-                        color = Color.DarkGray,
-                        fontSize = 11.sp,
-                        fontFamily = FontFamily.Monospace,
+                        text = stringResource(R.string.camera_black_screen_wake),
+                        color = Color.Gray,
+                        style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.padding(bottom = 32.dp)
                     )
                 }
@@ -423,6 +510,7 @@ fun CameraScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
                     .padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
@@ -444,18 +532,19 @@ fun CameraScreen(
                         )
 
                         Text(
-                            text = "CAMERA PERMISSION REQUIRED",
+                            text = stringResource(R.string.camera_permission_title),
                             color = theme.textPrimary,
-                            fontSize = 14.sp,
+                            style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.semantics { heading() }
                         )
 
                         Text(
-                            text = "Camera access is needed to preview lenses and capture safety video sessions.",
-                            color = theme.textMuted,
-                            fontSize = 12.sp,
-                            fontFamily = FontFamily.Monospace
+                            text = stringResource(R.string.camera_permission_body),
+                            color = theme.textSecondary,
+                            style = MaterialTheme.typography.bodyMedium,
+                            textAlign = TextAlign.Center
                         )
 
                         Button(
@@ -466,17 +555,16 @@ fun CameraScreen(
                                 }
                                 multiplePermissionLauncher.launch(perms.toTypedArray())
                             },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = theme.primary,
-                                contentColor = if (theme.isDark) Color(0xFF0A0E17) else Color.White
-                            ),
                             shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier.fillMaxWidth().testTag("grant_permissions_button")
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("grant_permissions_button")
                         ) {
                             Text(
-                                text = "GRANT CAMERA & MIC ACCESS",
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Bold
+                                text = stringResource(R.string.camera_permission_grant),
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center
                             )
                         }
 
@@ -487,13 +575,12 @@ fun CameraScreen(
                                 contentColor = theme.textPrimary
                             ),
                             shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier.fillMaxWidth().testTag("open_settings_permissions_button")
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("open_settings_permissions_button")
                         ) {
-                            Text(
-                                text = "OPEN PHONE SETTINGS",
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 11.sp
-                            )
+                            Text(text = stringResource(R.string.camera_open_settings), textAlign = TextAlign.Center)
                         }
                     }
                 }
@@ -503,6 +590,7 @@ fun CameraScreen(
             val isUltraWide = selectedLens?.lensType == LensType.ULTRA_WIDE
             val previewScale by animateFloatAsState(
                 targetValue = if (isUltraWide) 0.82f else 1.0f,
+                animationSpec = if (reducedMotion) snap() else spring(),
                 label = "preview_scale"
             )
 
@@ -542,31 +630,13 @@ fun CameraScreen(
                 ) {
                     if (isUltraWide) {
                         Text(
-                            text = "0.5x ULTRA-WIDE FOV",
-                            color = theme.primary,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace,
-                            modifier = Modifier.padding(bottom = 6.dp)
-                        )
-                    }
-                }
-            }
-
-            // Status message toast banner if front camera hardware not found
-            if (cameraStatusNotice != null) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 80.dp, start = 20.dp, end = 20.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CyberCard(borderColor = RedEmergency) {
-                        Text(
-                            text = cameraStatusNotice!!,
-                            color = RedEmergency,
-                            fontSize = 12.sp,
-                            fontFamily = FontFamily.Monospace
+                            text = stringResource(R.string.camera_ultra_wide),
+                            color = Color.White,
+                            style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier
+                                .padding(bottom = 6.dp)
+                                .background(Color.Black.copy(alpha = 0.6f))
+                                .padding(horizontal = 6.dp)
                         )
                     }
                 }
@@ -577,7 +647,7 @@ fun CameraScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(16.dp),
-                verticalArrangement = Arrangement.SpaceBetween
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 // Top Bar: Lens chips (0.5x, 1x, 3x, Front) + Switch Facing button
                 Row(
@@ -586,7 +656,7 @@ fun CameraScreen(
                         .clip(RoundedCornerShape(12.dp))
                         .background(theme.surface.copy(alpha = 0.90f))
                         .border(1.dp, theme.border, RoundedCornerShape(12.dp))
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -600,309 +670,353 @@ fun CameraScreen(
 
                     IconButton(
                         onClick = { viewModel.toggleCameraFacing() },
-                        modifier = Modifier.testTag("camera_switch_facing_button")
+                        modifier = Modifier.size(48.dp).testTag("camera_switch_facing_button")
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Cameraswitch,
-                            contentDescription = "Switch Camera Facing",
+                            contentDescription = stringResource(R.string.camera_switch),
                             tint = theme.primary
                         )
                     }
                 }
 
-                // Bottom Panel: Zoom Slider, Quality Selector, Mic Button, Start Session Button
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(theme.surface.copy(alpha = 0.92f))
-                        .border(1.dp, theme.primary.copy(alpha = 0.3f), RoundedCornerShape(16.dp))
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    val currentQuality by viewModel.videoQuality.collectAsState()
-                    var showQualityMenu by remember { mutableStateOf(false) }
+                // Camera problem notice
+                cameraStatusNotice?.let { notice ->
+                    CyberCard(borderColor = danger, modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = notice,
+                            color = theme.textPrimary,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive }
+                        )
+                    }
+                }
 
-                    // Row with Zoom Slider Box and Quality Box right beside it!
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        // Zoom Slider Box
-                        val activeZoomState = boundCamera?.cameraInfo?.zoomState?.value
-                        val sliderMin = activeZoomState?.minZoomRatio ?: selectedLens?.minZoom ?: 0.5f
-                        val sliderMax = activeZoomState?.maxZoomRatio ?: selectedLens?.maxZoom ?: 8.0f
-                        val effectiveMin = minOf(sliderMin, 0.5f)
-                        val effectiveMax = maxOf(sliderMax, effectiveMin + 0.1f)
-                        val clampedZoom = zoomRatio.coerceIn(effectiveMin, effectiveMax)
-
-                        Row(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(theme.surfaceElevated.copy(alpha = 0.7f))
-                                .border(1.dp, theme.border, RoundedCornerShape(8.dp))
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(
-                                text = "ZOOM ${String.format(java.util.Locale.US, "%.1fx", clampedZoom)}",
-                                color = theme.textMuted,
-                                fontSize = 11.sp,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Slider(
-                                value = clampedZoom,
-                                onValueChange = { newZoom ->
-                                    viewModel.setZoom(newZoom)
-                                    try {
-                                        boundCamera?.cameraControl?.setZoomRatio(newZoom)
-                                    } catch (_: Exception) {}
-                                },
-                                valueRange = effectiveMin..effectiveMax,
-                                colors = SliderDefaults.colors(
-                                    thumbColor = theme.primary,
-                                    activeTrackColor = theme.primary,
-                                    inactiveTrackColor = theme.surfaceElevated
-                                ),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("zoom_slider")
-                            )
-                        }
-
-                        // Quality Box relocated right beside Zoom Box!
-                        Box {
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = theme.surfaceElevated.copy(alpha = 0.85f),
-                                border = BorderStroke(1.dp, theme.primary.copy(alpha = 0.6f)),
-                                modifier = Modifier
-                                    .clickable { showQualityMenu = true }
-                                    .testTag("quality_selector_box")
+                // Recording failure with retry
+                val error = recordingState as? RecordingState.Error
+                if (error != null && error != dismissedError) {
+                    CyberCard(borderColor = danger, isAlert = true, modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.semantics(mergeDescendants = true) {
+                                    liveRegion = LiveRegionMode.Assertive
+                                }
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.HighQuality,
-                                        contentDescription = "Video Quality",
-                                        tint = theme.primary,
-                                        modifier = Modifier.size(16.dp)
-                                    )
+                                Icon(Icons.Filled.Error, contentDescription = null, tint = danger)
+                                Column {
                                     Text(
-                                        text = currentQuality.shortLabel,
-                                        color = theme.primary,
-                                        fontSize = 11.sp,
-                                        fontFamily = FontFamily.Monospace,
+                                        text = stringResource(R.string.camera_failed_title),
+                                        color = theme.textPrimary,
+                                        style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.Bold
                                     )
+                                    Text(
+                                        text = stringResource(errorMessageRes(error.errorType)),
+                                        color = theme.textSecondary,
+                                        style = MaterialTheme.typography.bodyMedium
+                                    )
                                 }
                             }
-
-                            DropdownMenu(
-                                expanded = showQualityMenu,
-                                onDismissRequest = { showQualityMenu = false },
-                                modifier = Modifier.background(theme.surfaceElevated)
-                            ) {
-                                com.example.camera.VideoQualityOption.entries.forEach { q ->
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(
-                                                text = "${q.shortLabel} • ${q.displayName}",
-                                                color = if (q == currentQuality) theme.primary else theme.textPrimary,
-                                                fontWeight = if (q == currentQuality) FontWeight.Bold else FontWeight.Normal,
-                                                fontFamily = FontFamily.Monospace,
-                                                fontSize = 11.sp
-                                            )
-                                        },
-                                        onClick = {
-                                            viewModel.updateVideoQuality(q)
-                                            showQualityMenu = false
-                                        }
-                                    )
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                TextButton(
+                                    onClick = { dismissedError = error },
+                                    modifier = Modifier.heightIn(min = 48.dp)
+                                ) {
+                                    Text(stringResource(R.string.camera_dismiss), color = theme.textPrimary)
+                                }
+                                TextButton(
+                                    onClick = { viewModel.startBackgroundRecording() },
+                                    modifier = Modifier.heightIn(min = 48.dp).testTag("camera_retry_record_button")
+                                ) {
+                                    Text(stringResource(R.string.camera_retry), fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
                     }
+                }
 
-                    // Photo capture feedback animation/card if photo just snapped
-                    AnimatedVisibility(
-                        visible = photoCaptureState is PhotoCaptureState.SingleShotSaved || isPhotoCapturing,
-                        enter = fadeIn() + expandVertically(),
-                        exit = fadeOut() + shrinkVertically()
+                // Transitional status
+                val transition = when (recordingState) {
+                    is RecordingState.Preparing, is RecordingState.Starting -> R.string.camera_starting
+                    is RecordingState.Stopping, is RecordingState.Saving -> R.string.camera_saving
+                    else -> null
+                }
+                if (transition != null) {
+                    TechBadge(
+                        text = stringResource(transition),
+                        accentColor = theme.primary,
+                        backgroundColor = theme.surface,
+                        modifier = Modifier.semantics(mergeDescendants = true) {
+                            liveRegion = LiveRegionMode.Polite
+                        }
+                    )
+                }
+
+                // Bottom Panel: Zoom Slider, Quality Selector, Mic Button, Start Session Button
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentAlignment = Alignment.BottomCenter
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(theme.surface.copy(alpha = 0.92f))
+                            .border(1.dp, theme.primary.copy(alpha = 0.3f), RoundedCornerShape(16.dp))
+                            .verticalScroll(rememberScrollState())
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        CyberCard(
-                            borderColor = AmberStatus,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("lens_photo_saved_feedback_card")
+                        val currentQuality by viewModel.videoQuality.collectAsState()
+                        var showQualityMenu by remember { mutableStateOf(false) }
+
+                        // Row with Zoom Slider Box and Quality Box right beside it!
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
+                            // Zoom Slider Box
+                            val activeZoomState = boundCamera?.cameraInfo?.zoomState?.value
+                            val sliderMin = activeZoomState?.minZoomRatio ?: selectedLens?.minZoom ?: 0.5f
+                            val sliderMax = activeZoomState?.maxZoomRatio ?: selectedLens?.maxZoom ?: 8.0f
+                            val effectiveMin = minOf(sliderMin, 0.5f)
+                            val effectiveMax = maxOf(sliderMax, effectiveMin + 0.1f)
+                            val clampedZoom = zoomRatio.coerceIn(effectiveMin, effectiveMax)
+                            val zoomText = String.format(Locale.US, "%.1fx", clampedZoom)
+                            val zoomLabel = stringResource(R.string.camera_zoom_label)
+
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(theme.surfaceElevated.copy(alpha = 0.7f))
+                                    .border(1.dp, theme.border, RoundedCornerShape(8.dp))
+                                    .padding(horizontal = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Filled.CameraAlt,
-                                    contentDescription = null,
-                                    tint = AmberStatus,
-                                    modifier = Modifier.size(20.dp)
+                                Text(
+                                    text = zoomText,
+                                    color = theme.textPrimary,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    modifier = Modifier.clearAndSetSemantics {}
                                 )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = if (isPhotoCapturing) "SNAPPING INSTANT PHOTO..." else "PHOTO SAVED TO SECURE VAULT",
-                                        color = AmberStatus,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        fontFamily = FontFamily.Monospace
-                                    )
-                                    Text(
-                                        text = "Vault photo count: $vaultPhotoCount",
-                                        color = theme.textMuted,
-                                        fontSize = 10.sp,
-                                        fontFamily = FontFamily.Monospace
-                                    )
+                                Slider(
+                                    value = clampedZoom,
+                                    onValueChange = { newZoom ->
+                                        viewModel.setZoom(newZoom)
+                                        try {
+                                            boundCamera?.cameraControl?.setZoomRatio(newZoom)
+                                        } catch (_: Exception) {}
+                                    },
+                                    valueRange = effectiveMin..effectiveMax,
+                                    colors = SliderDefaults.colors(
+                                        thumbColor = theme.primary,
+                                        activeTrackColor = theme.primary,
+                                        inactiveTrackColor = theme.surfaceElevated
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .semantics {
+                                            contentDescription = zoomLabel
+                                            stateDescription = zoomText
+                                        }
+                                        .testTag("zoom_slider")
+                                )
+                            }
+
+                            // Quality Box relocated right beside Zoom Box!
+                            Box {
+                                val qualityDescription = stringResource(
+                                    R.string.camera_quality_label,
+                                    qualityShortLabel(currentQuality)
+                                )
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = theme.surfaceElevated.copy(alpha = 0.85f),
+                                    border = BorderStroke(1.dp, theme.primary.copy(alpha = 0.6f)),
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .clickable(role = Role.DropdownList) { showQualityMenu = true }
+                                        .semantics { contentDescription = qualityDescription }
+                                        .testTag("quality_selector_box")
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .heightIn(min = 48.dp)
+                                            .padding(horizontal = 10.dp)
+                                            .clearAndSetSemantics {},
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.HighQuality,
+                                            contentDescription = null,
+                                            tint = theme.primary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Text(
+                                            text = qualityShortLabel(currentQuality),
+                                            color = theme.textPrimary,
+                                            style = MaterialTheme.typography.labelLarge
+                                        )
+                                    }
+                                }
+
+                                DropdownMenu(
+                                    expanded = showQualityMenu,
+                                    onDismissRequest = { showQualityMenu = false },
+                                    modifier = Modifier.background(theme.surfaceElevated)
+                                ) {
+                                    VideoQualityOption.entries.forEach { q ->
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(
+                                                    text = if (q == VideoQualityOption.LOWEST) {
+                                                        stringResource(R.string.camera_quality_data_saver)
+                                                    } else {
+                                                        "${q.shortLabel} • ${q.displayName}"
+                                                    },
+                                                    color = if (q == currentQuality) theme.primary else theme.textPrimary,
+                                                    fontWeight = if (q == currentQuality) FontWeight.Bold else FontWeight.Normal
+                                                )
+                                            },
+                                            onClick = {
+                                                viewModel.updateVideoQuality(q)
+                                                showQualityMenu = false
+                                            },
+                                            modifier = Modifier.semantics { selected = q == currentQuality }
+                                        )
+                                    }
                                 }
                             }
                         }
-                    }
 
-                    if (emergencyPhotosEnabled) {
-                        // Dual Controls Bar: Mic, Prominent Photo Shutter Button, and Video Record Button
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                        // Photo capture feedback animation/card if photo just snapped
+                        AnimatedVisibility(
+                            visible = photoCaptureState is PhotoCaptureState.SingleShotSaved || isPhotoCapturing,
+                            enter = fadeIn() + expandVertically(),
+                            exit = fadeOut() + shrinkVertically()
                         ) {
-                            // Mic Toggle Button
-                            Button(
-                                onClick = { viewModel.toggleAudio() },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = if (audioEnabled) theme.primary.copy(alpha = 0.2f) else theme.surfaceElevated,
-                                    contentColor = if (audioEnabled) theme.primary else theme.textMuted
-                                ),
-                                shape = RoundedCornerShape(8.dp),
-                                modifier = Modifier.testTag("mic_toggle_button")
+                            CyberCard(
+                                borderColor = warning,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("lens_photo_saved_feedback_card")
                             ) {
-                                Icon(
-                                    imageVector = if (audioEnabled) Icons.Filled.Mic else Icons.Filled.MicOff,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = if (audioEnabled) "MIC" else "MUTED",
-                                    fontSize = 10.sp,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-
-                            // Prominent Photo Shutter Button
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier.testTag("lens_photo_shutter_column")
-                            ) {
-                                EmergencyPhotoButton(
-                                    isCapturing = isPhotoCapturing,
-                                    photoCount = vaultPhotoCount,
-                                    buttonSize = 78.dp,
-                                    onClick = { viewModel.capturePhoto() },
-                                    modifier = Modifier.testTag("lens_photo_shutter_button")
-                                )
-                                Spacer(modifier = Modifier.height(3.dp))
-                                Text(
-                                    text = "PHOTO SHUTTER",
-                                    color = if (isPhotoCapturing) AmberStatus else theme.textSecondary,
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    fontFamily = FontFamily.Monospace
-                                )
-                            }
-
-                            // Start Video Session Button
-                            Button(
-                                onClick = { viewModel.startBackgroundRecording() },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = RedEmergency,
-                                    contentColor = Color.White
-                                ),
-                                shape = RoundedCornerShape(8.dp),
-                                modifier = Modifier.testTag("camera_start_record_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.FiberManualRecord,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = "RECORD",
-                                    fontSize = 11.sp,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontWeight = FontWeight.Bold
-                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.CameraAlt,
+                                        contentDescription = null,
+                                        tint = warning,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = stringResource(
+                                                if (isPhotoCapturing) R.string.camera_taking_photo else R.string.camera_photo_saved
+                                            ),
+                                            color = theme.textPrimary,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.camera_photo_count, vaultPhotoCount),
+                                            color = theme.textSecondary,
+                                            style = MaterialTheme.typography.bodySmall
+                                        )
+                                    }
+                                }
                             }
                         }
-                    } else {
-                        // Bottom Row: Audio Toggle & Record Button
+
+                        // Mic, optional photo shutter, and video record
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            // Mic Button
                             Button(
                                 onClick = { viewModel.toggleAudio() },
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = if (audioEnabled) theme.primary.copy(alpha = 0.2f) else theme.surfaceElevated,
-                                    contentColor = if (audioEnabled) theme.primary else theme.textMuted
+                                    contentColor = theme.textPrimary
                                 ),
                                 shape = RoundedCornerShape(8.dp),
-                                modifier = Modifier.testTag("mic_toggle_button")
+                                contentPadding = PaddingValues(8.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("mic_toggle_button")
                             ) {
                                 Icon(
                                     imageVector = if (audioEnabled) Icons.Filled.Mic else Icons.Filled.MicOff,
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp)
                                 )
-                                Spacer(modifier = Modifier.width(6.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
                                 Text(
-                                    text = if (audioEnabled) "MIC ON" else "MIC OFF",
-                                    fontSize = 11.sp,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontWeight = FontWeight.Bold
+                                    text = stringResource(if (audioEnabled) R.string.camera_mic_on else R.string.camera_mic_off),
+                                    fontWeight = FontWeight.Bold,
+                                    textAlign = TextAlign.Center
                                 )
                             }
 
-                            // Record Action Button
+                            if (emergencyPhotosEnabled) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    modifier = Modifier.testTag("lens_photo_shutter_column")
+                                ) {
+                                    EmergencyPhotoButton(
+                                        isCapturing = isPhotoCapturing,
+                                        photoCount = vaultPhotoCount,
+                                        buttonSize = 78.dp,
+                                        onClick = { viewModel.capturePhoto() },
+                                        modifier = Modifier.testTag("lens_photo_shutter_button")
+                                    )
+                                    Spacer(modifier = Modifier.height(3.dp))
+                                    Text(
+                                        text = stringResource(R.string.camera_photo_shutter),
+                                        color = theme.textSecondary,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        modifier = Modifier.clearAndSetSemantics {}
+                                    )
+                                }
+                            }
+
                             Button(
                                 onClick = { viewModel.startBackgroundRecording() },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = RedEmergency,
-                                    contentColor = Color.White
-                                ),
+                                enabled = transition == null,
+                                colors = ButtonDefaults.buttonColors(containerColor = danger, contentColor = onDanger),
                                 shape = RoundedCornerShape(8.dp),
-                                modifier = Modifier.testTag("camera_start_record_button")
+                                contentPadding = PaddingValues(8.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("camera_start_record_button")
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.FiberManualRecord,
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp)
                                 )
-                                Spacer(modifier = Modifier.width(6.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
                                 Text(
-                                    text = "START BACKGROUND SESSION",
-                                    fontSize = 11.sp,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontWeight = FontWeight.Bold
+                                    text = stringResource(R.string.camera_record),
+                                    fontWeight = FontWeight.Bold,
+                                    textAlign = TextAlign.Center
                                 )
                             }
                         }
@@ -911,6 +1025,45 @@ fun CameraScreen(
             }
         }
     }
+
+    if (showStopConfirm && isRecording) {
+        AlertDialog(
+            onDismissRequest = { showStopConfirm = false },
+            title = { Text(stringResource(R.string.camera_stop_confirm_title)) },
+            text = { Text(stringResource(R.string.camera_stop_confirm_body), color = theme.textSecondary) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showStopConfirm = false
+                        viewModel.stopRecording()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = danger, contentColor = onDanger),
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("camera_confirm_stop_button")
+                ) {
+                    Text(stringResource(R.string.camera_stop))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showStopConfirm = false }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(stringResource(R.string.camera_keep_recording), color = theme.textPrimary)
+                }
+            },
+            containerColor = theme.surfaceElevated
+        )
+    }
+}
+
+@Composable
+private fun qualityShortLabel(quality: VideoQualityOption): String =
+    if (quality == VideoQualityOption.LOWEST) stringResource(R.string.camera_quality_low) else quality.shortLabel
+
+private fun errorMessageRes(type: RecordingErrorType): Int = when (type) {
+    RecordingErrorType.PERMISSION_DENIED -> R.string.camera_error_permission
+    RecordingErrorType.CAMERA_UNAVAILABLE -> R.string.camera_error_camera
+    RecordingErrorType.STORAGE_FULL -> R.string.camera_error_storage
+    RecordingErrorType.SERVICE_RESTRICTED -> R.string.camera_error_restricted
+    RecordingErrorType.INITIALIZATION_FAILED,
+    RecordingErrorType.UNKNOWN -> R.string.camera_error_unknown
 }
 
 private const val TAG = "CameraScreen"

@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="comp_percent">%1$d%%</string>
+    <string name="comp_storage_quota">حصة الخزنة (%1$s / %2$s)</string>
+    <string name="comp_storage_full">تم تجاوز حصة الخزنة</string>
+    <string name="comp_storage_almost_full">الخزنة ممتلئة تقريبًا</string>
+
+    <string name="comp_video_start">بدء تسجيل الفيديو</string>
+    <string name="comp_video_stop">إيقاف تسجيل الفيديو</string>
+    <string name="comp_audio_start">بدء تسجيل الصوت</string>
+    <string name="comp_audio_stop">إيقاف تسجيل الصوت</string>
+    <string name="comp_state_recording">جارٍ التسجيل</string>
+    <string name="comp_state_idle">لا يوجد تسجيل</string>
+    <string name="comp_label_record">تسجيل</string>
+    <string name="comp_label_stop">إيقاف</string>
+    <string name="comp_label_rec">يسجّل</string>
+    <string name="comp_label_audio">صوت</string>
+    <string name="comp_label_photo">صورة</string>
+    <string name="comp_label_snap">التقاط</string>
+    <string name="comp_photo_take">التقاط صورة طوارئ</string>
+    <string name="comp_photo_saving">جارٍ الحفظ…</string>
+    <string name="comp_photo_single_shot">لقطة واحدة</string>
+    <plurals name="comp_photos_saved">
+        <item quantity="zero">لم تُحفظ صور (%1$d)</item>
+        <item quantity="one">حُفظت صورة واحدة (%1$d)</item>
+        <item quantity="two">حُفظت صورتان (%1$d)</item>
+        <item quantity="few">حُفظت %1$d صور</item>
+        <item quantity="many">حُفظت %1$d صورة</item>
+        <item quantity="other">حُفظت %1$d صورة</item>
+    </plurals>
+
+    <string name="comp_status_title">حالة النظام</string>
+    <string name="comp_status_recording">جارٍ التسجيل</string>
+    <string name="comp_status_ready">جاهز</string>
+    <string name="comp_status_camera">الكاميرا</string>
+    <string name="comp_status_vault">الخزنة</string>
+    <string name="comp_status_battery">البطارية</string>
+    <string name="comp_status_audio">الصوت</string>
+    <string name="comp_status_active">نشطة</string>
+    <string name="comp_status_standby">استعداد</string>
+    <string name="comp_status_mic_on">مفعّل</string>
+    <string name="comp_status_mic_off">متوقف</string>
+
+    <string name="comp_pin_field_label">رمز الأمان الحالي</string>
+    <string name="comp_pin_format_error">أدخل رمز الأمان المكوّن من 4 إلى 12 رقمًا.</string>
+    <string name="comp_pin_incorrect">رمز غير صحيح.</string>
+    <string name="comp_pin_locked">محاولات خاطئة كثيرة. حاول مجددًا بعد %1$s.</string>
+    <string name="comp_pin_verifying">جارٍ التحقق…</string>
+    <string name="comp_cancel">إلغاء</string>
+    <string name="comp_confirm">تأكيد</string>
+</resources>

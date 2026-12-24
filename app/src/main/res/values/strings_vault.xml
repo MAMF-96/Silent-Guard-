@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vault_heading">Secure vault</string>
+    <plurals name="vault_item_count">
+        <item quantity="one">%1$d item stored</item>
+        <item quantity="other">%1$d items stored</item>
+    </plurals>
+    <plurals name="vault_selected">
+        <item quantity="one">%1$d selected</item>
+        <item quantity="other">%1$d selected</item>
+    </plurals>
+    <string name="vault_select_hint">Tap items to select them</string>
+    <string name="vault_select">Select</string>
+    <string name="vault_select_all">Select all</string>
+    <string name="vault_clear">Clear</string>
+    <string name="vault_cancel">Cancel</string>
+    <string name="vault_filter_all">All</string>
+    <string name="vault_filter_video">Video</string>
+    <string name="vault_filter_audio">Audio</string>
+    <string name="vault_filter_photo">Photo</string>
+    <string name="vault_sort_newest">Newest first</string>
+    <string name="vault_sort_oldest">Oldest first</string>
+    <string name="vault_empty_title">No recordings yet</string>
+    <string name="vault_empty_help">Videos, audio and photos you capture are kept here. Start a recording from the home or camera screen, then come back to play, share or export it.</string>
+    <string name="vault_filter_empty">Nothing matches this filter</string>
+    <string name="vault_show_all">Show all</string>
+    <string name="vault_batch_hint">Select items to delete, share or export them</string>
+    <string name="vault_delete">Delete</string>
+    <string name="vault_share">Share</string>
+    <string name="vault_export">Export</string>
+    <string name="vault_edit">Edit</string>
+    <string name="vault_open">Open</string>
+    <string name="vault_undo">Undo</string>
+    <string name="vault_delete_one_title">Delete this item?</string>
+    <string name="vault_delete_one_message">%1$s will be deleted from the vault. You can undo for a few seconds.</string>
+    <plurals name="vault_delete_many_title">
+        <item quantity="one">Delete %1$d item?</item>
+        <item quantity="other">Delete %1$d items?</item>
+    </plurals>
+    <string name="vault_delete_many_message">The selected items will be deleted from the vault. You can undo for a few seconds.</string>
+    <plurals name="vault_deleted">
+        <item quantity="one">%1$d item deleted</item>
+        <item quantity="other">%1$d items deleted</item>
+    </plurals>
+    <plurals name="vault_delete_failed">
+        <item quantity="one">%1$d item could not be deleted</item>
+        <item quantity="other">%1$d items could not be deleted</item>
+    </plurals>
+    <plurals name="vault_exported">
+        <item quantity="one">%1$d item saved to device storage</item>
+        <item quantity="other">%1$d items saved to device storage</item>
+    </plurals>
+    <string name="vault_saved_to">Saved to %1$s</string>
+    <string name="vault_export_failed">Export failed</string>
+    <string name="vault_share_failed">Could not open sharing</string>
+    <string name="vault_play_failed">Could not play this audio</string>
+    <string name="vault_share_chooser">Share from vault</string>
+    <string name="vault_copy_saved">Edited copy saved to the vault. The original is unchanged.</string>
+    <string name="vault_copy_exported">Edited copy exported. The original is unchanged.</string>
+    <string name="vault_type_photo">Photo</string>
+    <string name="vault_type_video">Video, %1$s</string>
+    <string name="vault_type_audio">Audio, %1$s</string>
+    <string name="vault_type_audio_playing">Playing audio, %1$s</string>
+    <string name="vault_with_audio">With sound</string>
+    <string name="vault_no_audio">No sound</string>
+</resources>

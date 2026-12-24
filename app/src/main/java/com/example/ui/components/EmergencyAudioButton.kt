@@ -1,11 +1,5 @@
 package com.example.ui.components
 
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,14 +12,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,13 +26,24 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.example.ui.theme.LocalCustomTheme
+import com.example.R
+import com.example.ui.theme.AudioViolet
+import com.example.ui.theme.AudioVioletDeep
+import com.example.ui.theme.AudioVioletNight
+import com.example.ui.theme.AudioVioletStrong
+import com.example.ui.theme.semantic
 
 /**
  * Emergency Audio Capture Button mirroring Emergency Video and Photo button styling.
@@ -54,39 +58,30 @@ fun EmergencyAudioButton(
     modifier: Modifier = Modifier,
     buttonSize: Dp = 148.dp
 ) {
-    val theme = LocalCustomTheme.current
-    val infiniteTransition = rememberInfiniteTransition(label = "audio_pulse_transition")
+    val pulse = rememberPulse(isRecording, activeScale = 1.20f, activeAlpha = 0.70f, activeMillis = 600)
 
-    val pulseScale by infiniteTransition.animateFloat(
-        initialValue = 1f,
-        targetValue = if (isRecording) 1.20f else 1.05f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(if (isRecording) 600 else 1800, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "audio_pulse_scale"
-    )
-
-    val haloAlpha by infiniteTransition.animateFloat(
-        initialValue = 0.2f,
-        targetValue = if (isRecording) 0.70f else 0.35f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(if (isRecording) 600 else 1800, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "audio_halo_alpha"
-    )
-
-    // Neon Purple/Violet Cyber Palette for Audio Mode
-    val audioAccentColor = Color(0xFFA855F7) // Violet-500
-    val audioCoreColor = if (isRecording) Color(0xFF9333EA) else Color(0xFF6B21A8)
-    val haloColor = audioAccentColor.copy(alpha = 0.7f)
+    // Violet palette for audio mode; white content stays >= 4.5:1 on the core.
+    val ringColor = MaterialTheme.semantic.audio
+    val coreColor = if (isRecording) AudioVioletStrong else AudioVioletDeep
+    val haloColor = AudioViolet
 
     val outerSize = buttonSize
     val auraSize = buttonSize * 0.95f
     val ringSize = buttonSize * 0.85f
     val coreSize = buttonSize * 0.75f
     val iconSize = (buttonSize.value * 0.22f).dp.coerceIn(24.dp, 36.dp)
+
+    val tight = buttonSize < 160.dp && LocalDensity.current.fontScale > 1.3f
+    val showTimer = isRecording && durationText.isNotBlank()
+
+    val description = stringResource(
+        if (isRecording) R.string.comp_audio_stop else R.string.comp_audio_start
+    ) + if (showTimer) ", $durationText" else ""
+    val idleState = stringResource(R.string.comp_state_idle)
+    val recordingState = stringResource(R.string.comp_state_recording)
+    val state = listOf(if (isRecording) recordingState else idleState, statusText)
+        .filter { it.isNotBlank() }
+        .joinToString(", ")
 
     Box(
         modifier = modifier
@@ -98,9 +93,9 @@ fun EmergencyAudioButton(
         Box(
             modifier = Modifier
                 .size(auraSize)
-                .scale(pulseScale)
+                .scale(pulse.scale.value)
                 .clip(CircleShape)
-                .background(haloColor.copy(alpha = haloAlpha))
+                .background(haloColor.copy(alpha = pulse.alpha.value))
         )
 
         // Middle cyber ring border
@@ -110,12 +105,12 @@ fun EmergencyAudioButton(
                 .clip(CircleShape)
                 .border(
                     width = if (isRecording) 3.dp else 2.dp,
-                    color = if (isRecording) audioAccentColor else audioAccentColor.copy(alpha = 0.5f),
+                    color = ringColor,
                     shape = CircleShape
                 )
         )
 
-        // Center clickable button core
+        // Center clickable button core: one merged node for screen readers
         Box(
             modifier = Modifier
                 .size(coreSize)
@@ -123,54 +118,61 @@ fun EmergencyAudioButton(
                 .background(
                     Brush.radialGradient(
                         colors = listOf(
-                            if (isRecording) audioAccentColor else audioCoreColor,
-                            if (isRecording) audioCoreColor else Color(0xFF1E1035)
+                            coreColor,
+                            if (isRecording) AudioVioletDeep else AudioVioletNight
                         )
                     )
                 )
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = ripple(color = Color.White),
+                    role = Role.Button,
                     onClick = onClick
-                ),
+                )
+                .semantics {
+                    contentDescription = description
+                    stateDescription = state
+                },
             contentAlignment = Alignment.Center
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.padding(2.dp)
+                modifier = Modifier
+                    .padding(2.dp)
+                    .clearAndSetSemantics {}
             ) {
                 Icon(
                     imageVector = if (isRecording) Icons.Filled.Stop else Icons.Filled.Mic,
-                    contentDescription = if (isRecording) "Stop Audio Recording" else "Start Audio Recording",
+                    contentDescription = null,
                     tint = Color.White,
                     modifier = Modifier.size(iconSize)
                 )
 
-                Spacer(modifier = Modifier.height(2.dp))
-
-                Text(
-                    text = if (isRecording) "REC" else "AUDIO",
-                    color = Color.White,
-                    fontSize = if (buttonSize < 120.dp) 9.sp else 11.sp,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = 1.sp
-                )
-
-                if (isRecording && durationText.isNotBlank()) {
+                if (!tight) {
+                    Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = durationText,
-                        color = Color.White.copy(alpha = 0.9f),
-                        fontSize = if (buttonSize < 120.dp) 8.sp else 9.sp,
+                        text = stringResource(if (isRecording) R.string.comp_label_rec else R.string.comp_label_audio),
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelSmall,
                         fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Black,
+                        maxLines = 1
                     )
-                } else if (statusText.isNotBlank()) {
+                }
+
+                val subtitle = when {
+                    showTimer -> durationText
+                    !tight && buttonSize >= 130.dp -> statusText
+                    else -> ""
+                }
+                if (subtitle.isNotBlank()) {
                     Text(
-                        text = statusText,
-                        color = Color.White.copy(alpha = 0.8f),
-                        fontSize = if (buttonSize < 120.dp) 7.sp else 8.sp,
-                        fontFamily = FontFamily.Monospace
+                        text = subtitle,
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
                     )
                 }
             }

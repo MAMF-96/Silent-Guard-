@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="comp_percent">%1$d%%</string>
+    <string name="comp_storage_quota">Vault quota (%1$s / %2$s)</string>
+    <string name="comp_storage_full">Vault quota exceeded</string>
+    <string name="comp_storage_almost_full">Vault almost full</string>
+
+    <string name="comp_video_start">Start video recording</string>
+    <string name="comp_video_stop">Stop video recording</string>
+    <string name="comp_audio_start">Start audio recording</string>
+    <string name="comp_audio_stop">Stop audio recording</string>
+    <string name="comp_state_recording">Recording</string>
+    <string name="comp_state_idle">Not recording</string>
+    <string name="comp_label_record">RECORD</string>
+    <string name="comp_label_stop">STOP</string>
+    <string name="comp_label_rec">REC</string>
+    <string name="comp_label_audio">AUDIO</string>
+    <string name="comp_label_photo">PHOTO</string>
+    <string name="comp_label_snap">SNAP</string>
+    <string name="comp_photo_take">Take emergency photo</string>
+    <string name="comp_photo_saving">Saving…</string>
+    <string name="comp_photo_single_shot">Single shot</string>
+    <plurals name="comp_photos_saved">
+        <item quantity="one">%1$d saved</item>
+        <item quantity="other">%1$d saved</item>
+    </plurals>
+
+    <string name="comp_status_title">SYSTEM STATUS</string>
+    <string name="comp_status_recording">RECORDING</string>
+    <string name="comp_status_ready">READY</string>
+    <string name="comp_status_camera">CAMERA</string>
+    <string name="comp_status_vault">VAULT</string>
+    <string name="comp_status_battery">BATTERY</string>
+    <string name="comp_status_audio">AUDIO</string>
+    <string name="comp_status_active">Active</string>
+    <string name="comp_status_standby">Standby</string>
+    <string name="comp_status_mic_on">Mic on</string>
+    <string name="comp_status_mic_off">Mic off</string>
+
+    <string name="comp_pin_field_label">Current security PIN</string>
+    <string name="comp_pin_format_error">Enter your 4-12 digit security PIN.</string>
+    <string name="comp_pin_incorrect">Incorrect PIN.</string>
+    <string name="comp_pin_locked">Too many wrong PINs. Try again in %1$s.</string>
+    <string name="comp_pin_verifying">Verifying…</string>
+    <string name="comp_cancel">Cancel</string>
+    <string name="comp_confirm">Confirm</string>
+</resources>

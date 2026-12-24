@@ -7,6 +7,8 @@ import android.content.IntentFilter
 import android.os.BatteryManager
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.datastore.AppAccentTheme
+import com.example.data.datastore.AppThemeMode
 import com.example.data.datastore.PreferencesRepository
 import com.example.data.datastore.UserSettings
 import com.example.domain.usecase.StartRecordingUseCase
@@ -58,6 +60,60 @@ class MainViewModel(
     private val _currentScreen = MutableStateFlow(com.example.ui.navigation.ScreenDestination.DASHBOARD)
     val currentScreen: StateFlow<com.example.ui.navigation.ScreenDestination> = _currentScreen.asStateFlow()
 
+    /** The slice of settings the activity shell needs, so other changes don't recompose the tree (P9). */
+    data class ShellState(
+        val loaded: Boolean,
+        val themeMode: AppThemeMode,
+        val accentTheme: AppAccentTheme,
+        val calculatorDisguiseEnabled: Boolean = false,
+        val hasPinHash: Boolean = false
+    )
+
+    private val uiPrefs = context.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE)
+
+    // P10: theme is seeded from the last known value so the first frame already has the right colors.
+    private val _shellState = MutableStateFlow(
+        ShellState(
+            loaded = false,
+            themeMode = AppThemeMode.entries.firstOrNull { it.name == uiPrefs.getString(KEY_THEME, null) }
+                ?: AppThemeMode.SYSTEM,
+            accentTheme = AppAccentTheme.entries.firstOrNull { it.name == uiPrefs.getString(KEY_ACCENT, null) }
+                ?: AppAccentTheme.CYAN
+        )
+    )
+    val shellState: StateFlow<ShellState> = _shellState.asStateFlow()
+
+    // First-run setup wizard (D7/F19). The step lives here so it survives the lock screen and rotation.
+    private val _onboardingDone = MutableStateFlow(uiPrefs.getBoolean(KEY_ONBOARDING_DONE, false))
+    val onboardingDone: StateFlow<Boolean> = _onboardingDone.asStateFlow()
+
+    /** Null while the wizard is closed. */
+    private val _onboardingStep = MutableStateFlow(
+        if (uiPrefs.getBoolean(KEY_ONBOARDING_DONE, false) || uiPrefs.getBoolean(KEY_ONBOARDING_SEEN, false)) null else 0
+    )
+    val onboardingStep: StateFlow<Int?> = _onboardingStep.asStateFlow()
+
+    fun showOnboardingStep(step: Int) {
+        _onboardingStep.value = step
+    }
+
+    /** "Finish later": don't reopen on every launch; the dashboard keeps showing the banner. */
+    fun dismissOnboarding() {
+        uiPrefs.edit().putBoolean(KEY_ONBOARDING_SEEN, true).apply()
+        _onboardingStep.value = null
+    }
+
+    fun finishOnboarding() {
+        uiPrefs.edit().putBoolean(KEY_ONBOARDING_SEEN, true).putBoolean(KEY_ONBOARDING_DONE, true).apply()
+        _onboardingDone.value = true
+        _onboardingStep.value = null
+    }
+
+    private val announcedResults = mutableSetOf<String>()
+
+    /** True the first time a result is seen, so a snackbar isn't repeated when returning to a screen. */
+    fun shouldAnnounce(resultKey: String): Boolean = announcedResults.add(resultKey)
+
     fun selectScreen(screen: com.example.ui.navigation.ScreenDestination) {
         _currentScreen.value = screen
     }
@@ -81,6 +137,17 @@ class MainViewModel(
                 com.example.trigger.HardwareTriggerController.configureDetector(settings, context)
                 _userSettings.value = settings
                 _settingsLoaded.value = true
+                _shellState.value = ShellState(
+                    loaded = true,
+                    themeMode = settings.themeMode,
+                    accentTheme = settings.accentTheme,
+                    calculatorDisguiseEnabled = settings.calculatorDisguiseEnabled,
+                    hasPinHash = settings.pinCodeHash.isNotBlank()
+                )
+                uiPrefs.edit()
+                    .putString(KEY_THEME, settings.themeMode.name)
+                    .putString(KEY_ACCENT, settings.accentTheme.name)
+                    .apply()
                 com.example.trigger.ProtectionStatus.refresh(context)
             }
         }
@@ -125,6 +192,14 @@ class MainViewModel(
         }
     }
 
+    fun retryRecording() {
+        resetRecordingError()
+        toggleRecording()
+    }
+
+    val audioError: StateFlow<String?> = com.example.audio.EmergencyAudioRecordingController.lastError
+    val lastSavedAudio = com.example.audio.EmergencyAudioRecordingController.lastSavedFile
+
     fun stopRecording(reason: String = "User requested") {
         stopRecordingUseCase(reason)
         refreshStorage()
@@ -143,5 +218,13 @@ class MainViewModel(
 
     fun captureSinglePhoto() {
         com.example.camera.EmergencyPhotoCaptureController.captureSinglePhoto(context, "Main Screen Single-Shot Button")
+    }
+
+    private companion object {
+        const val UI_PREFS = "ui_prefs"
+        const val KEY_ONBOARDING_DONE = "onboarding_done"
+        const val KEY_ONBOARDING_SEEN = "onboarding_seen"
+        const val KEY_THEME = "theme_mode"
+        const val KEY_ACCENT = "accent_theme"
     }
 }

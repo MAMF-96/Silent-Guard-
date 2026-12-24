@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lock_subtitle">قفل الأمان مفعّل • أدخل الرمز</string>
+    <string name="lock_subtitle_masked">أدخل الرمز</string>
+    <string name="lock_digits_entered">تم إدخال %1$d من %2$d أرقام</string>
+    <string name="lock_locked_out">محاولات كثيرة. حاول مجددًا بعد %1$s</string>
+    <string name="lock_incorrect_retry">رمز غير صحيح. حاول مجددًا.</string>
+    <plurals name="lock_incorrect_attempts_left">
+        <item quantity="zero">رمز غير صحيح. المحاولات المتبقية قبل القفل: %1$d.</item>
+        <item quantity="one">رمز غير صحيح. بقيت محاولة واحدة (%1$d) قبل القفل.</item>
+        <item quantity="two">رمز غير صحيح. بقيت محاولتان (%1$d) قبل القفل.</item>
+        <item quantity="few">رمز غير صحيح. بقيت %1$d محاولات قبل القفل.</item>
+        <item quantity="many">رمز غير صحيح. بقيت %1$d محاولة قبل القفل.</item>
+        <item quantity="other">رمز غير صحيح. بقيت %1$d محاولة قبل القفل.</item>
+    </plurals>
+    <string name="lock_enter_pin_error">أدخل رمزك المكوّن من 4 إلى 12 رقمًا.</string>
+    <string name="lock_biometric">فتح القفل بالبصمة أو الوجه</string>
+    <string name="lock_backspace">حذف الرقم الأخير</string>
+    <string name="lock_unlock">فتح القفل</string>
+    <string name="lock_verifying">جارٍ التحقق…</string>
+    <string name="lock_locked">مقفل</string>
+    <string name="lock_exit">الخروج من التطبيق</string>
+
+    <string name="lock_calc_title">الآلة الحاسبة</string>
+    <string name="lock_calc_clear">مسح</string>
+    <string name="lock_calc_sign">تغيير الإشارة</string>
+    <string name="lock_calc_percent">نسبة مئوية</string>
+    <string name="lock_calc_divide">قسمة</string>
+    <string name="lock_calc_multiply">ضرب</string>
+    <string name="lock_calc_minus">طرح</string>
+    <string name="lock_calc_plus">جمع</string>
+    <string name="lock_calc_dot">فاصلة عشرية</string>
+    <string name="lock_calc_equals">يساوي</string>
+
+    <string name="lock_crash_title">يتكرر إيقاف %1$s</string>
+    <string name="lock_crash_app_info">معلومات التطبيق</string>
+    <string name="lock_crash_close">إغلاق التطبيق</string>
+    <string name="lock_crash_feedback">إرسال تعليقات</string>
+</resources>

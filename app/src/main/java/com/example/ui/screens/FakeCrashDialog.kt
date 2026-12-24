@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -84,7 +85,7 @@ fun FakeCrashDialog(
                     )
                     Spacer(modifier = Modifier.width(16.dp))
                     Text(
-                        text = "${context.getString(R.string.app_name)} keeps stopping",
+                        text = stringResource(R.string.lock_crash_title, stringResource(R.string.app_name)),
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Normal,
                         color = Color.White
@@ -111,7 +112,7 @@ fun FakeCrashDialog(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = "App info",
+                            text = stringResource(R.string.lock_crash_app_info),
                             color = Color(0xFFA8C7FA),
                             fontSize = 14.sp,
                             modifier = Modifier.fillMaxWidth()
@@ -125,7 +126,7 @@ fun FakeCrashDialog(
                         modifier = Modifier.fillMaxWidth().testTag("fake_crash_close_app")
                     ) {
                         Text(
-                            text = "Close app",
+                            text = stringResource(R.string.lock_crash_close),
                             color = Color(0xFFA8C7FA),
                             fontSize = 14.sp,
                             modifier = Modifier.fillMaxWidth()
@@ -139,7 +140,7 @@ fun FakeCrashDialog(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = "Send feedback",
+                            text = stringResource(R.string.lock_crash_feedback),
                             color = Color(0xFFA8C7FA),
                             fontSize = 14.sp,
                             modifier = Modifier.fillMaxWidth()

@@ -2,11 +2,13 @@ package com.example.ui.media
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.media.MediaPlayer
 import android.util.Log
 import android.view.SurfaceHolder
 import android.view.SurfaceView
-import android.widget.Toast
+import android.view.accessibility.AccessibilityManager
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -28,36 +30,42 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Audiotrack
-import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Forward5
-import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Replay5
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.filled.ZoomIn
+import androidx.compose.material.icons.filled.ZoomOut
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -76,24 +84,36 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.R
 import com.example.media.MediaProcessor
 import com.example.storage.RecordingSegment
 import com.example.storage.SealedMediaDataSource
 import com.example.storage.StorageRepository
 import com.example.ui.components.CyberCard
 import com.example.ui.components.TechBadge
-import com.example.ui.theme.GreenSuccess
 import com.example.ui.theme.LocalAppDimensions
 import com.example.ui.theme.LocalCustomTheme
-import com.example.ui.theme.RedEmergency
+import com.example.ui.theme.semantic
+import java.io.File
+import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
@@ -101,8 +121,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
-import java.util.Locale
 
 private const val TAG = "BuiltInMediaPlayer"
 
@@ -146,6 +164,43 @@ internal fun openVaultPlayer(file: File, storageRepository: StorageRepository): 
     return VaultPlayer(player, null)
 }
 
+/**
+ * Returns [bitmap] turned the way [file]'s EXIF orientation says, matching what
+ * [MediaProcessor.editPhoto] does before applying edits. Blocking.
+ */
+internal fun applyExifOrientation(file: File, bitmap: Bitmap): Bitmap {
+    return try {
+        val orientation = ExifInterface(file.absolutePath).getAttributeInt(
+            ExifInterface.TAG_ORIENTATION,
+            ExifInterface.ORIENTATION_NORMAL
+        )
+        val m = Matrix()
+        when (orientation) {
+            ExifInterface.ORIENTATION_ROTATE_90 -> m.postRotate(90f)
+            ExifInterface.ORIENTATION_ROTATE_180 -> m.postRotate(180f)
+            ExifInterface.ORIENTATION_ROTATE_270 -> m.postRotate(270f)
+            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> m.postScale(-1f, 1f)
+            ExifInterface.ORIENTATION_FLIP_VERTICAL -> m.postScale(1f, -1f)
+            ExifInterface.ORIENTATION_TRANSPOSE -> {
+                m.postRotate(90f)
+                m.postScale(-1f, 1f)
+            }
+            ExifInterface.ORIENTATION_TRANSVERSE -> {
+                m.postRotate(270f)
+                m.postScale(-1f, 1f)
+            }
+            else -> return bitmap
+        }
+        Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, m, true)
+    } catch (e: OutOfMemoryError) {
+        Log.w(TAG, "Not enough memory to orient image", e)
+        bitmap
+    } catch (e: Exception) {
+        Log.w(TAG, "Could not read EXIF orientation", e)
+        bitmap
+    }
+}
+
 @Composable
 fun BuiltInMediaPlayerDialog(
     recording: RecordingSegment,
@@ -158,12 +213,15 @@ fun BuiltInMediaPlayerDialog(
     val dims = LocalAppDimensions.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
 
     val isPhoto = recording.fileName.endsWith(".jpg", ignoreCase = true)
     val isAudio = recording.fileName.endsWith(".m4a", ignoreCase = true)
     val isVideo = !isPhoto && !isAudio
 
-    val onPrimaryColor = if (theme.isDark) Color(0xFF0A0E17) else Color.White
+    fun announce(message: String) {
+        scope.launch { snackbarHostState.showSnackbar(message) }
+    }
 
     // Sealed photos are decrypted into the private plaintext cache; audio and video are streamed.
     var playable by remember(recording.id) { mutableStateOf<RecordingSegment?>(null) }
@@ -201,70 +259,61 @@ fun BuiltInMediaPlayerDialog(
                         .fillMaxWidth()
                         .background(theme.surface)
                         .border(0.5.dp, theme.border)
-                        .padding(horizontal = dims.paddingMedium, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                        .padding(horizontal = dims.paddingMedium, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        TechBadge(
-                            text = when {
-                                isPhoto -> "PHOTO"
-                                isAudio -> "AUDIO"
-                                else -> "VIDEO"
-                            },
-                            accentColor = theme.primary
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(
+                                when {
+                                    isPhoto -> R.string.media_type_photo
+                                    isAudio -> R.string.media_type_audio
+                                    else -> R.string.media_type_video
+                                }
+                            ),
+                            color = theme.textPrimary,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.semantics { heading() }
                         )
-
-                        Column(modifier = Modifier.padding(start = 4.dp)) {
-                            Text(
-                                text = recording.fileName,
-                                color = theme.textPrimary,
-                                fontSize = 12.sp,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1
-                            )
-                            Text(
-                                text = "${recording.formattedSize} • ${recording.formattedDate}",
-                                color = theme.textMuted,
-                                fontSize = 10.sp,
-                                fontFamily = FontFamily.Monospace
-                            )
-                        }
+                        Text(
+                            text = "${recording.formattedSize} • ${recording.formattedDate}",
+                            color = theme.textSecondary,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Text(
+                            text = recording.fileName,
+                            color = theme.textSecondary,
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
 
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    // Quick Edit Icon
+                    IconButton(
+                        onClick = { onEditRequested(recording) },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(RoundedCornerShape(dims.cornerRadiusSmall))
+                            .background(theme.primary.copy(alpha = 0.12f))
+                            .border(1.dp, theme.primary.copy(alpha = 0.3f), RoundedCornerShape(dims.cornerRadiusSmall))
+                            .testTag("top_edit_btn")
                     ) {
-                        // Quick Edit Icon
-                        IconButton(
-                            onClick = { onEditRequested(recording) },
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(RoundedCornerShape(dims.cornerRadiusSmall))
-                                .background(theme.primary.copy(alpha = 0.12f))
-                                .border(1.dp, theme.primary.copy(alpha = 0.3f), RoundedCornerShape(dims.cornerRadiusSmall))
-                                .testTag("top_edit_btn")
-                        ) {
-                            Icon(Icons.Filled.Edit, contentDescription = "Edit", tint = theme.primary, modifier = Modifier.size(18.dp))
-                        }
+                        Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.media_edit), tint = theme.primary)
+                    }
 
-                        // Close Dialog
-                        IconButton(
-                            onClick = onDismiss,
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(RoundedCornerShape(dims.cornerRadiusSmall))
-                                .background(theme.surfaceElevated)
-                                .testTag("close_player_dialog_btn")
-                        ) {
-                            Icon(Icons.Filled.Close, contentDescription = "Close", tint = theme.textMuted, modifier = Modifier.size(18.dp))
-                        }
+                    // Close Dialog
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(RoundedCornerShape(dims.cornerRadiusSmall))
+                            .background(theme.surfaceElevated)
+                            .testTag("close_player_dialog_btn")
+                    ) {
+                        Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.media_close), tint = theme.textPrimary)
                     }
                 }
 
@@ -284,10 +333,9 @@ fun BuiltInMediaPlayerDialog(
                         ready == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             if (decryptFailed) {
                                 Text(
-                                    "Could not open this item",
+                                    stringResource(R.string.media_open_failed),
                                     color = theme.textPrimary,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 12.sp
+                                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive }
                                 )
                             } else {
                                 CircularProgressIndicator(color = theme.textPrimary)
@@ -303,7 +351,7 @@ fun BuiltInMediaPlayerDialog(
                         .fillMaxWidth()
                         .background(theme.surface)
                         .border(0.5.dp, theme.border)
-                        .padding(horizontal = dims.paddingMedium, vertical = 10.dp),
+                        .padding(horizontal = dims.paddingMedium, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -312,31 +360,26 @@ fun BuiltInMediaPlayerDialog(
                         onClick = { onEditRequested(recording) },
                         colors = ButtonDefaults.buttonColors(
                             containerColor = theme.primary,
-                            contentColor = onPrimaryColor
+                            contentColor = MaterialTheme.semantic.onAccent
                         ),
                         shape = RoundedCornerShape(dims.cornerRadiusSmall),
                         modifier = Modifier
                             .weight(1f)
-                            .height(42.dp)
+                            .heightIn(min = 48.dp)
                             .testTag("in_app_edit_action_btn")
                     ) {
-                        Icon(
-                            Icons.Filled.Edit,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                            tint = onPrimaryColor
-                        )
+                        Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            text = when {
-                                isPhoto -> "EDIT PHOTO"
-                                isAudio -> "TRIM AUDIO"
-                                else -> "TRIM VIDEO"
-                            },
-                            color = onPrimaryColor,
-                            fontSize = 11.sp,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold
+                            text = stringResource(
+                                when {
+                                    isPhoto -> R.string.media_edit_photo
+                                    isAudio -> R.string.media_trim_audio
+                                    else -> R.string.media_trim_video
+                                }
+                            ),
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center
                         )
                     }
 
@@ -351,35 +394,9 @@ fun BuiltInMediaPlayerDialog(
                                         isAudio -> "Music/SilentGuard"
                                         else -> "Movies/SilentGuard"
                                     }
-                                    Toast.makeText(context, "Saved to $folder", Toast.LENGTH_LONG).show()
+                                    announce(context.getString(R.string.media_saved_to, folder))
                                 } else {
-                                    Toast.makeText(context, "Failed to export", Toast.LENGTH_SHORT).show()
-                                }
-                            }
-                        },
-                        colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = GreenSuccess.copy(alpha = 0.15f),
-                            contentColor = GreenSuccess
-                        ),
-                        shape = RoundedCornerShape(dims.cornerRadiusSmall),
-                        modifier = Modifier.height(42.dp).testTag("in_app_export_btn")
-                    ) {
-                        Icon(Icons.Filled.Download, contentDescription = "Export", modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("EXPORT", fontSize = 11.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
-                    }
-
-                    // Share
-                    FilledTonalButton(
-                        onClick = {
-                            scope.launch {
-                                try {
-                                    val shareIntent = storageRepository.buildShareIntent(recording)
-                                    context.startActivity(android.content.Intent.createChooser(shareIntent, "Share Vault Media"))
-                                } catch (e: CancellationException) {
-                                    throw e
-                                } catch (e: Exception) {
-                                    Toast.makeText(context, "Share error: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
+                                    announce(context.getString(R.string.media_export_failed))
                                 }
                             }
                         },
@@ -388,25 +405,64 @@ fun BuiltInMediaPlayerDialog(
                             contentColor = theme.textPrimary
                         ),
                         shape = RoundedCornerShape(dims.cornerRadiusSmall),
-                        modifier = Modifier.height(42.dp).testTag("in_app_share_btn")
+                        contentPadding = PaddingValues(12.dp),
+                        modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("in_app_export_btn")
                     ) {
-                        Icon(Icons.Filled.Share, contentDescription = "Share", modifier = Modifier.size(16.dp))
+                        Icon(Icons.Filled.Download, contentDescription = stringResource(R.string.media_export))
+                    }
+
+                    // Share
+                    FilledTonalButton(
+                        onClick = {
+                            scope.launch {
+                                try {
+                                    val shareIntent = storageRepository.buildShareIntent(recording)
+                                    context.startActivity(
+                                        android.content.Intent.createChooser(
+                                            shareIntent,
+                                            context.getString(R.string.media_share_chooser)
+                                        )
+                                    )
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    announce(context.getString(R.string.media_share_failed))
+                                }
+                            }
+                        },
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = theme.surfaceElevated,
+                            contentColor = theme.textPrimary
+                        ),
+                        shape = RoundedCornerShape(dims.cornerRadiusSmall),
+                        contentPadding = PaddingValues(12.dp),
+                        modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("in_app_share_btn")
+                    ) {
+                        Icon(Icons.Filled.Share, contentDescription = stringResource(R.string.media_share))
                     }
 
                     // Delete
                     FilledTonalButton(
                         onClick = { onDeleteRequested(recording) },
                         colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = RedEmergency.copy(alpha = 0.15f),
-                            contentColor = RedEmergency
+                            containerColor = MaterialTheme.semantic.danger,
+                            contentColor = MaterialTheme.semantic.onDanger
                         ),
                         shape = RoundedCornerShape(dims.cornerRadiusSmall),
-                        modifier = Modifier.height(42.dp).testTag("in_app_delete_btn")
+                        contentPadding = PaddingValues(12.dp),
+                        modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("in_app_delete_btn")
                     ) {
-                        Icon(Icons.Filled.Delete, contentDescription = "Delete", modifier = Modifier.size(16.dp))
+                        Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.media_delete))
                     }
                 }
             }
+
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 72.dp)
+            )
         }
     }
 }
@@ -430,6 +486,7 @@ private fun BuiltInPhotoViewer(recording: RecordingSegment) {
     LaunchedEffect(recording.id) {
         bitmap = withContext(Dispatchers.IO) {
             MediaProcessor.decodeSampledBitmap(recording.file, maxDimension)
+                ?.let { applyExifOrientation(recording.file, it) }
         }
     }
 
@@ -465,10 +522,11 @@ private fun BuiltInPhotoViewer(recording: RecordingSegment) {
             .transformable(state = transformState),
         contentAlignment = Alignment.Center
     ) {
-        if (bitmap != null) {
+        val shown = bitmap
+        if (shown != null) {
             Image(
-                bitmap = bitmap!!.asImageBitmap(),
-                contentDescription = "Full photo view",
+                bitmap = shown.asImageBitmap(),
+                contentDescription = stringResource(R.string.media_photo_description),
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
@@ -480,24 +538,42 @@ private fun BuiltInPhotoViewer(recording: RecordingSegment) {
                 contentScale = ContentScale.Fit
             )
 
-            // Zoom indicator badge
-            if (scale > 1.05f) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(12.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(theme.surface.copy(alpha = 0.9f))
-                        .border(1.dp, theme.border, RoundedCornerShape(6.dp))
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                ) {
+            // Single-tap alternative to pinch and double tap
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (scale > 1.05f) {
                     Text(
-                        text = "ZOOM ${String.format(Locale.US, "%.1fx", scale)} (Double tap to reset)",
-                        color = theme.primary,
-                        fontSize = 10.sp,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold
+                        text = String.format(Locale.US, "%.1fx", scale),
+                        color = theme.textPrimary,
+                        style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(theme.surface)
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                            .semantics { liveRegion = LiveRegionMode.Polite }
                     )
+                }
+                IconButton(
+                    onClick = {
+                        scale = (scale - 0.5f).coerceAtLeast(1f)
+                        if (scale <= 1f) offset = Offset.Zero
+                    },
+                    enabled = scale > 1f,
+                    modifier = Modifier.size(48.dp).clip(CircleShape).background(theme.surface)
+                ) {
+                    Icon(Icons.Filled.ZoomOut, contentDescription = stringResource(R.string.media_zoom_out), tint = theme.textPrimary)
+                }
+                IconButton(
+                    onClick = { scale = (scale + 0.5f).coerceAtMost(5f) },
+                    enabled = scale < 5f,
+                    modifier = Modifier.size(48.dp).clip(CircleShape).background(theme.surface)
+                ) {
+                    Icon(Icons.Filled.ZoomIn, contentDescription = stringResource(R.string.media_zoom_in), tint = theme.textPrimary)
                 }
             }
         } else {
@@ -512,7 +588,7 @@ private fun BuiltInPhotoViewer(recording: RecordingSegment) {
 @Composable
 private fun BuiltInVideoPlayer(recording: RecordingSegment, storageRepository: StorageRepository) {
     val theme = LocalCustomTheme.current
-    val dims = LocalAppDimensions.current
+    val context = LocalContext.current
     var player by remember(recording.id) { mutableStateOf<MediaPlayer?>(null) }
     var openFailed by remember(recording.id) { mutableStateOf(false) }
     var videoAspect by remember(recording.id) { mutableFloatStateOf(0f) }
@@ -522,7 +598,13 @@ private fun BuiltInVideoPlayer(recording: RecordingSegment, storageRepository: S
     var showControls by remember { mutableStateOf(true) }
 
     val viewportBg = if (theme.isDark) Color(0xFF04060A) else Color(0xFF0F172A)
-    val onPrimaryColor = if (theme.isDark) Color(0xFF0A0E17) else Color.White
+    val onPrimaryColor = MaterialTheme.semantic.onAccent
+
+    // Screen reader users cannot chase controls that disappear on their own.
+    val touchExploration = remember {
+        (context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager)
+            ?.isTouchExplorationEnabled == true
+    }
 
     // Owns the player for as long as this item is on screen.
     LaunchedEffect(recording.id) {
@@ -565,7 +647,7 @@ private fun BuiltInVideoPlayer(recording: RecordingSegment, storageRepository: S
 
     // Auto-hide controls after inactivity
     LaunchedEffect(showControls, isPlaying) {
-        if (showControls && isPlaying) {
+        if (showControls && isPlaying && !touchExploration) {
             delay(3500)
             showControls = false
         }
@@ -577,7 +659,8 @@ private fun BuiltInVideoPlayer(recording: RecordingSegment, storageRepository: S
             .background(viewportBg)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
-                indication = null
+                indication = null,
+                onClickLabel = stringResource(R.string.media_toggle_controls)
             ) {
                 showControls = !showControls
             },
@@ -622,10 +705,9 @@ private fun BuiltInVideoPlayer(recording: RecordingSegment, storageRepository: S
             )
         } else if (openFailed) {
             Text(
-                "Could not open this item",
+                stringResource(R.string.media_open_failed),
                 color = Color.White,
-                fontFamily = FontFamily.Monospace,
-                fontSize = 12.sp
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive }
             )
         } else {
             CircularProgressIndicator(color = theme.primary)
@@ -665,7 +747,7 @@ private fun BuiltInVideoPlayer(recording: RecordingSegment, storageRepository: S
                 ) {
                     Icon(
                         imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                        contentDescription = if (isPlaying) "Pause" else "Play",
+                        contentDescription = stringResource(if (isPlaying) R.string.media_pause else R.string.media_play),
                         tint = onPrimaryColor,
                         modifier = Modifier.size(34.dp)
                     )
@@ -676,93 +758,59 @@ private fun BuiltInVideoPlayer(recording: RecordingSegment, storageRepository: S
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .padding(12.dp)
+                        .padding(8.dp)
                 ) {
                     CyberCard(
                         borderColor = theme.border,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            // Slider
-                            Slider(
-                                value = currentPositionMs.toFloat(),
-                                onValueChange = { pos ->
-                                    currentPositionMs = pos.toInt()
-                                    player?.seekTo(currentPositionMs)
-                                },
-                                valueRange = 0f..durationMs.toFloat().coerceAtLeast(1000f),
-                                colors = SliderDefaults.colors(
-                                    thumbColor = theme.primary,
-                                    activeTrackColor = theme.primary,
-                                    inactiveTrackColor = theme.border
-                                ),
-                                modifier = Modifier.fillMaxWidth().height(22.dp)
+                        Column {
+                            PositionSlider(
+                                positionMs = currentPositionMs,
+                                durationMs = durationMs,
+                                onSeek = { pos ->
+                                    currentPositionMs = pos
+                                    player?.seekTo(pos)
+                                }
                             )
 
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                IconButton(
+                                    onClick = {
+                                        player?.let { mp ->
+                                            mp.seekTo(0)
+                                            mp.start()
+                                            isPlaying = true
+                                        }
+                                    },
+                                    modifier = Modifier.size(48.dp)
                                 ) {
-                                    IconButton(
-                                        onClick = {
-                                            player?.let { mp ->
-                                                if (mp.isPlaying) {
-                                                    mp.pause()
-                                                    isPlaying = false
-                                                } else {
-                                                    mp.start()
-                                                    isPlaying = true
-                                                }
-                                            }
-                                        },
-                                        modifier = Modifier.size(28.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                                            contentDescription = null,
-                                            tint = theme.primary,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-
-                                    IconButton(
-                                        onClick = {
-                                            player?.let { mp ->
-                                                mp.seekTo(0)
-                                                mp.start()
-                                                isPlaying = true
-                                            }
-                                        },
-                                        modifier = Modifier.size(28.dp)
-                                    ) {
-                                        Icon(
-                                            Icons.Filled.Replay,
-                                            contentDescription = "Replay",
-                                            tint = theme.textSecondary,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
-
-                                    Text(
-                                        text = "${formatPlaybackTime(currentPositionMs.toLong())} / ${formatPlaybackTime(durationMs.toLong())}",
-                                        color = theme.textPrimary,
-                                        fontSize = 11.sp,
-                                        fontFamily = FontFamily.Monospace,
-                                        fontWeight = FontWeight.Bold
+                                    Icon(
+                                        Icons.Filled.Replay,
+                                        contentDescription = stringResource(R.string.media_replay),
+                                        tint = theme.textPrimary
                                     )
                                 }
 
+                                Text(
+                                    text = "${formatPlaybackTime(currentPositionMs.toLong())} / ${formatPlaybackTime(durationMs.toLong())}",
+                                    color = theme.textPrimary,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontFamily = FontFamily.Monospace,
+                                    modifier = Modifier.weight(1f)
+                                )
+
                                 // Audio Mode Tag
                                 Text(
-                                    text = if (recording.audioRecorded) "🔊 AUDIO" else "🔇 MUTED",
-                                    color = theme.textMuted,
-                                    fontSize = 10.sp,
-                                    fontFamily = FontFamily.Monospace
+                                    text = stringResource(
+                                        if (recording.audioRecorded) R.string.media_has_sound else R.string.media_no_sound
+                                    ),
+                                    color = theme.textSecondary,
+                                    style = MaterialTheme.typography.bodySmall
                                 )
                             }
                         }
@@ -771,6 +819,33 @@ private fun BuiltInVideoPlayer(recording: RecordingSegment, storageRepository: S
             }
         }
     }
+}
+
+@Composable
+private fun PositionSlider(positionMs: Int, durationMs: Int, onSeek: (Int) -> Unit) {
+    val theme = LocalCustomTheme.current
+    val label = stringResource(R.string.media_position)
+    val state = stringResource(
+        R.string.media_position_state,
+        formatPlaybackTime(positionMs.toLong()),
+        formatPlaybackTime(durationMs.toLong())
+    )
+    Slider(
+        value = positionMs.toFloat(),
+        onValueChange = { onSeek(it.toInt()) },
+        valueRange = 0f..durationMs.toFloat().coerceAtLeast(1000f),
+        colors = SliderDefaults.colors(
+            thumbColor = theme.primary,
+            activeTrackColor = theme.primary,
+            inactiveTrackColor = theme.border
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics {
+                contentDescription = label
+                stateDescription = state
+            }
+    )
 }
 
 // ==========================================
@@ -786,7 +861,7 @@ private fun BuiltInAudioPlayer(recording: RecordingSegment, storageRepository: S
     var currentPositionMs by remember { mutableIntStateOf(0) }
     var durationMs by remember { mutableIntStateOf(recording.durationMs.toInt()) }
 
-    val onPrimaryColor = if (theme.isDark) Color(0xFF0A0E17) else Color.White
+    val onPrimaryColor = MaterialTheme.semantic.onAccent
 
     LaunchedEffect(recording.id) {
         var opened: VaultPlayer? = null
@@ -828,6 +903,7 @@ private fun BuiltInAudioPlayer(recording: RecordingSegment, storageRepository: S
         modifier = Modifier
             .fillMaxSize()
             .background(theme.background)
+            .verticalScroll(rememberScrollState())
             .padding(dims.paddingLarge),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
@@ -835,12 +911,11 @@ private fun BuiltInAudioPlayer(recording: RecordingSegment, storageRepository: S
         // Equalizer Card styled with theme
         CyberCard(
             borderColor = theme.primary.copy(alpha = 0.6f),
-            modifier = Modifier.fillMaxWidth().height(180.dp)
+            modifier = Modifier.fillMaxWidth()
         ) {
             Column(
-                modifier = Modifier.fillMaxSize().padding(16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 AudioEqualizerAnimation(
                     isPlaying = isPlaying,
@@ -851,12 +926,15 @@ private fun BuiltInAudioPlayer(recording: RecordingSegment, storageRepository: S
                 Spacer(Modifier.height(14.dp))
 
                 TechBadge(
-                    text = when {
-                        openFailed -> "COULD NOT OPEN THIS ITEM"
-                        isPlaying -> "PLAYING AUDIO EVIDENCE"
-                        else -> "AUDIO PLAYBACK PAUSED"
-                    },
-                    accentColor = theme.primary
+                    text = stringResource(
+                        when {
+                            openFailed -> R.string.media_open_failed
+                            isPlaying -> R.string.media_audio_playing
+                            else -> R.string.media_audio_paused
+                        }
+                    ),
+                    accentColor = theme.primary,
+                    modifier = Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
                 )
             }
         }
@@ -867,90 +945,85 @@ private fun BuiltInAudioPlayer(recording: RecordingSegment, storageRepository: S
         Text(
             text = "${formatPlaybackTime(currentPositionMs.toLong())} / ${formatPlaybackTime(durationMs.toLong())}",
             color = theme.textPrimary,
-            fontSize = 22.sp,
+            style = MaterialTheme.typography.headlineSmall,
             fontFamily = FontFamily.Monospace,
             fontWeight = FontWeight.Black
         )
 
         Spacer(Modifier.height(10.dp))
 
-        // Progress Slider
-        Slider(
-            value = currentPositionMs.toFloat(),
-            onValueChange = { pos ->
-                currentPositionMs = pos.toInt()
-                mediaPlayer?.seekTo(currentPositionMs)
-            },
-            valueRange = 0f..durationMs.toFloat().coerceAtLeast(1000f),
-            colors = SliderDefaults.colors(
-                thumbColor = theme.primary,
-                activeTrackColor = theme.primary,
-                inactiveTrackColor = theme.border
-            ),
-            modifier = Modifier.fillMaxWidth()
+        PositionSlider(
+            positionMs = currentPositionMs,
+            durationMs = durationMs,
+            onSeek = { pos ->
+                currentPositionMs = pos
+                mediaPlayer?.seekTo(pos)
+            }
         )
 
         Spacer(Modifier.height(16.dp))
 
-        // Playback Buttons: -5s, Play/Pause, +5s
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(20.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(
-                onClick = {
-                    val target = (currentPositionMs - 5000).coerceAtLeast(0)
-                    mediaPlayer?.seekTo(target)
-                    currentPositionMs = target
-                },
-                modifier = Modifier
-                    .size(46.dp)
-                    .clip(CircleShape)
-                    .background(theme.surfaceElevated)
-                    .border(1.dp, theme.border, CircleShape)
+        // Playback Buttons: -5s, Play/Pause, +5s. Transport controls are not mirrored in RTL.
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(20.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Filled.Replay5, contentDescription = "Back 5s", tint = theme.textPrimary)
-            }
+                IconButton(
+                    onClick = {
+                        val target = (currentPositionMs - 5000).coerceAtLeast(0)
+                        mediaPlayer?.seekTo(target)
+                        currentPositionMs = target
+                    },
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(theme.surfaceElevated)
+                        .border(1.dp, theme.border, CircleShape)
+                ) {
+                    Icon(Icons.Filled.Replay5, contentDescription = stringResource(R.string.media_back_5), tint = theme.textPrimary)
+                }
 
-            IconButton(
-                onClick = {
-                    mediaPlayer?.let { mp ->
-                        if (mp.isPlaying) {
-                            mp.pause()
-                            isPlaying = false
-                        } else {
-                            mp.start()
-                            isPlaying = true
+                IconButton(
+                    onClick = {
+                        mediaPlayer?.let { mp ->
+                            if (mp.isPlaying) {
+                                mp.pause()
+                                isPlaying = false
+                            } else {
+                                mp.start()
+                                isPlaying = true
+                            }
                         }
-                    }
-                },
-                modifier = Modifier
-                    .size(68.dp)
-                    .clip(CircleShape)
-                    .background(theme.primary)
-                    .testTag("audio_main_play_toggle_btn")
-            ) {
-                Icon(
-                    imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                    contentDescription = if (isPlaying) "Pause" else "Play",
-                    tint = onPrimaryColor,
-                    modifier = Modifier.size(36.dp)
-                )
-            }
+                    },
+                    modifier = Modifier
+                        .size(68.dp)
+                        .clip(CircleShape)
+                        .background(theme.primary)
+                        .testTag("audio_main_play_toggle_btn")
+                ) {
+                    Icon(
+                        imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                        contentDescription = stringResource(if (isPlaying) R.string.media_pause else R.string.media_play),
+                        tint = onPrimaryColor,
+                        modifier = Modifier.size(36.dp)
+                    )
+                }
 
-            IconButton(
-                onClick = {
-                    val target = (currentPositionMs + 5000).coerceAtMost(durationMs)
-                    mediaPlayer?.seekTo(target)
-                    currentPositionMs = target
-                },
-                modifier = Modifier
-                    .size(46.dp)
-                    .clip(CircleShape)
-                    .background(theme.surfaceElevated)
-                    .border(1.dp, theme.border, CircleShape)
-            ) {
-                Icon(Icons.Filled.Forward5, contentDescription = "Forward 5s", tint = theme.textPrimary)
+                IconButton(
+                    onClick = {
+                        val target = (currentPositionMs + 5000).coerceAtMost(durationMs)
+                        mediaPlayer?.seekTo(target)
+                        currentPositionMs = target
+                    },
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(theme.surfaceElevated)
+                        .border(1.dp, theme.border, CircleShape)
+                ) {
+                    Icon(Icons.Filled.Forward5, contentDescription = stringResource(R.string.media_forward_5), tint = theme.textPrimary)
+                }
             }
         }
     }

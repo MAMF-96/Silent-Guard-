@@ -1,11 +1,5 @@
 package com.example.ui.components
 
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,25 +14,32 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.example.ui.theme.AmberStatus
+import com.example.R
 import com.example.ui.theme.LocalCustomTheme
+import com.example.ui.theme.semantic
 
 /**
  * Emergency Photo Capture Button mirroring the Emergency Video RecordingButton styling.
@@ -54,36 +55,26 @@ fun EmergencyPhotoButton(
     buttonSize: Dp = 148.dp
 ) {
     val theme = LocalCustomTheme.current
-    val infiniteTransition = rememberInfiniteTransition(label = "photo_pulse_transition")
+    val pulse = rememberPulse(isCapturing, activeScale = 1.18f, activeAlpha = 0.65f, activeMillis = 500)
 
-    val pulseScale by infiniteTransition.animateFloat(
-        initialValue = 1f,
-        targetValue = if (isCapturing) 1.18f else 1.05f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(if (isCapturing) 500 else 1800, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "photo_pulse_scale"
-    )
-
-    val haloAlpha by infiniteTransition.animateFloat(
-        initialValue = 0.2f,
-        targetValue = if (isCapturing) 0.65f else 0.35f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(if (isCapturing) 500 else 1800, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "photo_halo_alpha"
-    )
-
-    val primaryColor = AmberStatus
-    val haloColor = AmberStatus.copy(alpha = 0.7f)
+    val primaryColor = MaterialTheme.semantic.warning
+    val haloColor = primaryColor
 
     val outerSize = buttonSize
     val auraSize = buttonSize * 0.95f
     val ringSize = buttonSize * 0.85f
     val coreSize = buttonSize * 0.75f
     val iconSize = (buttonSize.value * 0.20f).dp.coerceIn(24.dp, 36.dp)
+
+    val tight = buttonSize < 160.dp && LocalDensity.current.fontScale > 1.3f
+
+    val displaySubtitle = when {
+        isCapturing -> stringResource(R.string.comp_photo_saving)
+        statusText.isNotBlank() -> statusText
+        photoCount > 0 -> pluralStringResource(R.plurals.comp_photos_saved, photoCount, photoCount)
+        else -> stringResource(R.string.comp_photo_single_shot)
+    }
+    val description = stringResource(R.string.comp_photo_take)
 
     Box(
         modifier = modifier
@@ -95,9 +86,9 @@ fun EmergencyPhotoButton(
         Box(
             modifier = Modifier
                 .size(auraSize)
-                .scale(pulseScale)
+                .scale(pulse.scale.value)
                 .clip(CircleShape)
-                .background(haloColor.copy(alpha = haloAlpha))
+                .background(haloColor.copy(alpha = pulse.alpha.value))
         )
 
         // Middle ring border
@@ -108,7 +99,7 @@ fun EmergencyPhotoButton(
                 .border(2.dp, primaryColor.copy(alpha = 0.5f), CircleShape)
         )
 
-        // Main core button
+        // Main core button: one merged node for screen readers
         Box(
             modifier = Modifier
                 .size(coreSize)
@@ -125,47 +116,50 @@ fun EmergencyPhotoButton(
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = ripple(bounded = true, color = primaryColor),
+                    role = Role.Button,
                     onClick = onClick
-                ),
+                )
+                .semantics {
+                    contentDescription = description
+                    stateDescription = displaySubtitle
+                },
             contentAlignment = Alignment.Center
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.padding(4.dp)
+                modifier = Modifier
+                    .padding(4.dp)
+                    .clearAndSetSemantics {}
             ) {
                 Icon(
                     imageVector = Icons.Filled.CameraAlt,
-                    contentDescription = "Take Emergency Photo",
+                    contentDescription = null,
                     tint = primaryColor,
                     modifier = Modifier.size(iconSize)
                 )
 
-                Spacer(modifier = Modifier.height(2.dp))
-
-                Text(
-                    text = if (isCapturing) "SNAP" else "PHOTO",
-                    color = primaryColor,
-                    fontSize = if (buttonSize < 160.dp) 12.sp else 14.sp,
-                    fontWeight = FontWeight.Black,
-                    fontFamily = FontFamily.Monospace,
-                    letterSpacing = 1.5.sp
-                )
-
-                val displaySubtitle = when {
-                    isCapturing -> "SAVING..."
-                    statusText.isNotBlank() -> statusText
-                    photoCount > 0 -> "$photoCount SAVED"
-                    else -> "SINGLE SHOT"
+                if (!tight) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = stringResource(if (isCapturing) R.string.comp_label_snap else R.string.comp_label_photo),
+                        color = primaryColor,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Black,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 1
+                    )
                 }
 
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = displaySubtitle,
-                    color = if (isCapturing) AmberStatus else theme.textSecondary,
-                    fontSize = if (buttonSize < 160.dp) 9.sp else 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace
-                )
+                // The subtitle only fits in the large variant; screen readers get it as state.
+                if (!tight && buttonSize >= 130.dp) {
+                    Text(
+                        text = displaySubtitle,
+                        color = if (isCapturing) primaryColor else theme.textSecondary,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 1
+                    )
+                }
             }
         }
     }

@@ -13,12 +13,16 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,15 +33,27 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.data.datastore.UserSettings
 import com.example.security.AppSecurityManager
 import com.example.security.PinResult
+import com.example.ui.theme.CyanNeon
+import com.example.ui.theme.onColorFor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -209,6 +225,8 @@ fun CalculatorDisguiseScreen(
         isNewEntry = true
     }
 
+    // A calculator reads left to right in every locale, including its keypad.
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -227,20 +245,21 @@ fun CalculatorDisguiseScreen(
         ) {
             val hasRealPin = remember(userSettings.pinCodeHash) { AppSecurityManager.hasPinConfigured(context) }
             Text(
-                text = "Calculator",
-                color = Color(0xFF7E8492),
+                text = stringResource(R.string.lock_calc_title),
+                color = Color(0xFF8A90A0),
                 fontSize = 14.sp,
                 fontFamily = FontFamily.SansSerif,
                 fontWeight = FontWeight.Medium,
-                modifier = Modifier.clickable {
-                    if (!hasRealPin) {
-                        onSecretUnlock()
-                    }
-                }
+                // Only clickable while no PIN exists, so it is not a dead focus stop otherwise.
+                modifier = if (!hasRealPin) {
+                    Modifier
+                        .minimumInteractiveComponentSize()
+                        .clickable(role = Role.Button) { onSecretUnlock() }
+                } else Modifier
             )
             Text(
-                text = "DEG",
-                color = Color(0xFF5A606E),
+                text = stringResource(R.string.lock_calc_deg),
+                color = Color(0xFF8A90A0),
                 fontSize = 12.sp,
                 fontFamily = FontFamily.Monospace
             )
@@ -275,6 +294,7 @@ fun CalculatorDisguiseScreen(
                 textAlign = TextAlign.End,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .semantics { liveRegion = LiveRegionMode.Polite }
                     .testTag("calculator_display")
             )
         }
@@ -338,6 +358,7 @@ fun CalculatorDisguiseScreen(
             }
         }
     }
+    }
 }
 
 private enum class ActionType {
@@ -382,20 +403,36 @@ private fun CalculatorButton(
     }
 
     val textColor = when (type) {
-        ActionType.OPERATOR, ActionType.EQUALS -> Color.White
-        ActionType.FUNCTION -> Color(0xFF00E5FF)
+        ActionType.OPERATOR, ActionType.EQUALS -> onColorFor(bgColor)
+        ActionType.FUNCTION -> CyanNeon
         ActionType.DIGIT -> Color.White
     }
 
+    // Spoken names for symbol keys; digits are read from their text.
+    val spokenName = when (text) {
+        "C" -> R.string.lock_calc_clear
+        "±" -> R.string.lock_calc_sign
+        "%" -> R.string.lock_calc_percent
+        "÷" -> R.string.lock_calc_divide
+        "×" -> R.string.lock_calc_multiply
+        "-" -> R.string.lock_calc_minus
+        "+" -> R.string.lock_calc_plus
+        "." -> R.string.lock_calc_dot
+        "=" -> R.string.lock_calc_equals
+        else -> null
+    }?.let { stringResource(it) }
+
     Box(
         modifier = modifier
-            .height(72.dp)
+            .heightIn(min = 72.dp)
             .clip(RoundedCornerShape(36.dp))
             .background(bgColor)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
-                indication = null
+                indication = ripple(),
+                role = Role.Button
             ) { onClick() }
+            .semantics { if (spokenName != null) contentDescription = spokenName }
             .testTag("calc_key_$text"),
         contentAlignment = Alignment.Center
     ) {
@@ -404,7 +441,8 @@ private fun CalculatorButton(
             color = textColor,
             fontSize = 26.sp,
             fontWeight = FontWeight.Medium,
-            fontFamily = FontFamily.SansSerif
+            fontFamily = FontFamily.SansSerif,
+            modifier = if (spokenName != null) Modifier.clearAndSetSemantics {} else Modifier
         )
     }
 }

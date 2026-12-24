@@ -1,31 +1,27 @@
 package com.example
 
-import android.Manifest
-import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
+import android.view.View
+import android.view.ViewTreeObserver
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.runtime.collectAsState
+import androidx.compose.material3.MaterialTheme
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.example.data.datastore.PreferencesRepository
@@ -36,6 +32,7 @@ import com.example.domain.usecase.StopRecordingUseCase
 import com.example.domain.usecase.SwitchLauncherAliasUseCase
 import com.example.data.datastore.UserSettings
 import com.example.service.HardwareTriggerService
+import com.example.permissions.PermissionManager
 import com.example.stealth.IconSwitchManager
 import com.example.storage.StorageRepository
 import com.example.trigger.HardwareKeyStep
@@ -114,12 +111,8 @@ class MainActivity : ComponentActivity() {
 
     private var wasInBackground = false
 
-    private val permissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) { _ ->
-        cameraViewModel.detectHardware()
-        ProtectionStatus.refresh(applicationContext)
-    }
+    // Permission can be granted from several screens; lenses are re-detected once it appears.
+    private var cameraPermissionSeen = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -161,30 +154,6 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        // Request runtime permissions once settings have been read
-        lifecycleScope.launch {
-            try {
-                preferencesRepository.userSettingsFlow.first()
-            } catch (e: Exception) {
-                android.util.Log.w("MainActivity", "Failed to read settings", e)
-            }
-
-            // Proactively request runtime permissions on launch so user is never locked out
-            val requiredPerms = mutableListOf(
-                Manifest.permission.CAMERA,
-                Manifest.permission.RECORD_AUDIO
-            )
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                requiredPerms.add(Manifest.permission.POST_NOTIFICATIONS)
-            }
-            val missingPerms = requiredPerms.filter {
-                ContextCompat.checkSelfPermission(this@MainActivity, it) != PackageManager.PERMISSION_GRANTED
-            }
-            if (missingPerms.isNotEmpty()) {
-                permissionLauncher.launch(missingPerms.toTypedArray())
-            }
-        }
-
         // Shake detection follows the loaded settings: the background service hosts it when it
         // can run; otherwise an in-app detector covers the time the app is resumed.
         lifecycleScope.launch {
@@ -200,23 +169,25 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        cameraPermissionSeen = PermissionManager.hasCameraPermission(this)
+
         setContent {
-            val userSettings by mainViewModel.userSettings.collectAsState()
-            val settingsLoaded by mainViewModel.settingsLoaded.collectAsState()
-            val isLocked by com.example.security.AppSecurityManager.isLocked.collectAsState()
+            val shell by mainViewModel.shellState.collectAsStateWithLifecycle()
+            val isLocked by com.example.security.AppSecurityManager.isLocked.collectAsStateWithLifecycle()
 
             MyApplicationTheme(
-                themeMode = userSettings.themeMode,
-                accentTheme = userSettings.accentTheme
+                themeMode = shell.themeMode,
+                accentTheme = shell.accentTheme
             ) {
-                if (!settingsLoaded) {
+                if (!shell.loaded) {
                     // Neutral surface: never flash the dashboard (or the wrong lock/disguise) before settings arrive
-                    Box(modifier = Modifier.fillMaxSize().background(Color.Black))
+                    Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
                 } else {
-                    val hasPinConfigured = userSettings.pinCodeHash.isNotBlank() || com.example.security.AppSecurityManager.hasPinConfigured(applicationContext)
-                    val showCalculatorDisguise = calculatorDisguiseSession && userSettings.calculatorDisguiseEnabled && hasPinConfigured
+                    val hasPinConfigured = shell.hasPinHash || com.example.security.AppSecurityManager.hasPinConfigured(applicationContext)
+                    val showCalculatorDisguise = calculatorDisguiseSession && shell.calculatorDisguiseEnabled && hasPinConfigured
 
                     if (showCalculatorDisguise) {
+                        val userSettings by mainViewModel.userSettings.collectAsStateWithLifecycle()
                         com.example.ui.screens.CalculatorDisguiseScreen(
                             userSettings = userSettings,
                             onSecretUnlock = {
@@ -231,6 +202,7 @@ class MainActivity : ComponentActivity() {
                             com.example.security.AppSecurityManager.hasPinOrLockConfigured(applicationContext)
 
                         if (shouldShowAppLock) {
+                            val userSettings by mainViewModel.userSettings.collectAsStateWithLifecycle()
                             com.example.ui.screens.AppLockScreen(
                                 userSettings = userSettings,
                                 onUnlockSuccess = { com.example.security.AppSecurityManager.unlock() },
@@ -249,6 +221,21 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+
+        holdSplashUntilSettingsLoaded()
+    }
+
+    /** P10: keep the system splash (not a blank frame) until settings arrive, with a hard time limit. */
+    private fun holdSplashUntilSettingsLoaded() {
+        val content = findViewById<View>(android.R.id.content)
+        val deadline = SystemClock.uptimeMillis() + MAX_SPLASH_HOLD_MS
+        content.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                val ready = mainViewModel.settingsLoaded.value || SystemClock.uptimeMillis() >= deadline
+                if (ready) content.viewTreeObserver.removeOnPreDrawListener(this)
+                return ready
+            }
+        })
     }
 
     override fun onStart() {
@@ -317,6 +304,11 @@ class MainActivity : ComponentActivity() {
         wasInBackground = false
 
         ProtectionStatus.refresh(applicationContext)
+
+        if (!cameraPermissionSeen && PermissionManager.hasCameraPermission(this)) {
+            cameraPermissionSeen = true
+            cameraViewModel.detectHardware()
+        }
     }
 
     override fun onKeyUp(keyCode: Int, event: android.view.KeyEvent): Boolean {
@@ -350,5 +342,6 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val MAX_TAP_DURATION_MS = 400L
+        const val MAX_SPLASH_HOLD_MS = 2_000L
     }
 }

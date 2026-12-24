@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lock_brand" translatable="false">SILENT GUARD</string>
+    <string name="lock_subtitle">Security lock active • Enter PIN</string>
+    <string name="lock_subtitle_masked">Enter PIN</string>
+    <string name="lock_digits_entered">%1$d of %2$d digits entered</string>
+    <string name="lock_locked_out">Too many attempts. Try again in %1$s</string>
+    <string name="lock_incorrect_retry">Incorrect PIN. Try again.</string>
+    <plurals name="lock_incorrect_attempts_left">
+        <item quantity="one">Incorrect PIN. %1$d attempt before lockout.</item>
+        <item quantity="other">Incorrect PIN. %1$d attempts before lockout.</item>
+    </plurals>
+    <string name="lock_enter_pin_error">Enter your 4-12 digit PIN.</string>
+    <string name="lock_biometric">Biometric unlock</string>
+    <string name="lock_backspace">Delete last digit</string>
+    <string name="lock_unlock">Unlock</string>
+    <string name="lock_verifying">Verifying…</string>
+    <string name="lock_locked">Locked</string>
+    <string name="lock_exit">Exit application</string>
+
+    <string name="lock_calc_title">Calculator</string>
+    <string name="lock_calc_deg" translatable="false">DEG</string>
+    <string name="lock_calc_clear">Clear</string>
+    <string name="lock_calc_sign">Change sign</string>
+    <string name="lock_calc_percent">Percent</string>
+    <string name="lock_calc_divide">Divide</string>
+    <string name="lock_calc_multiply">Multiply</string>
+    <string name="lock_calc_minus">Minus</string>
+    <string name="lock_calc_plus">Plus</string>
+    <string name="lock_calc_dot">Decimal point</string>
+    <string name="lock_calc_equals">Equals</string>
+
+    <string name="lock_crash_title">%1$s keeps stopping</string>
+    <string name="lock_crash_app_info">App info</string>
+    <string name="lock_crash_close">Close app</string>
+    <string name="lock_crash_feedback">Send feedback</string>
+</resources>

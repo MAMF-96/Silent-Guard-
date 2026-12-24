@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="camera_recording_since">Recording since %1$s</string>
+    <string name="camera_recording_note">Recording continues in the background. The preview is paused to save battery.</string>
+    <string name="camera_segment">Segment %1$d</string>
+    <string name="camera_audio_on">Sound on</string>
+    <string name="camera_audio_muted">Sound off</string>
+    <string name="camera_black_screen">Black screen</string>
+    <string name="camera_minimize">Minimize app</string>
+    <string name="camera_black_screen_wake">Black screen on. Tap anywhere to wake.</string>
+    <string name="camera_taking_photo">Taking photo…</string>
+    <string name="camera_take_photo_count">Take photo (%1$d)</string>
+    <string name="camera_photo_saved">Photo saved to vault</string>
+    <string name="camera_photo_count">Photos in vault: %1$d</string>
+    <string name="camera_photo_shutter">Photo</string>
+    <string name="camera_stop">Stop recording</string>
+    <string name="camera_stop_confirm_title">Stop recording?</string>
+    <string name="camera_stop_confirm_body">What has been recorded so far is saved to the vault.</string>
+    <string name="camera_keep_recording">Keep recording</string>
+    <string name="camera_permission_title">Camera permission required</string>
+    <string name="camera_permission_body">Camera access is needed to preview lenses and record video.</string>
+    <string name="camera_permission_grant">Allow camera and microphone</string>
+    <string name="camera_open_settings">Open phone settings</string>
+    <string name="camera_sensor_unavailable">This camera is not available on your device</string>
+    <string name="camera_in_use">The camera is in use or unavailable</string>
+    <string name="camera_ultra_wide">0.5x ultra-wide view</string>
+    <string name="camera_switch">Switch between front and back camera</string>
+    <string name="camera_failed_title">Recording failed</string>
+    <string name="camera_dismiss">Dismiss</string>
+    <string name="camera_retry">Try again</string>
+    <string name="camera_error_permission">A required permission is missing.</string>
+    <string name="camera_error_camera">The camera is unavailable. Close other apps using it.</string>
+    <string name="camera_error_storage">There is not enough storage space.</string>
+    <string name="camera_error_restricted">Android blocked recording in the background.</string>
+    <string name="camera_error_unknown">Recording could not be started.</string>
+    <string name="camera_starting">Starting…</string>
+    <string name="camera_saving">Saving…</string>
+    <string name="camera_zoom_label">Zoom</string>
+    <string name="camera_quality_label">Video quality, %1$s</string>
+    <string name="camera_quality_low">Low</string>
+    <string name="camera_quality_data_saver">Low • Data saver</string>
+    <string name="camera_mic_on">Mic on</string>
+    <string name="camera_mic_off">Mic off</string>
+    <string name="camera_record">Record</string>
+</resources>

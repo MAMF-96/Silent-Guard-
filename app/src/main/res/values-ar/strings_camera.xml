@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="camera_recording_since">يجري التسجيل منذ %1$s</string>
+    <string name="camera_recording_note">يستمر التسجيل في الخلفية. المعاينة متوقفة مؤقتًا لتوفير البطارية.</string>
+    <string name="camera_segment">المقطع %1$d</string>
+    <string name="camera_audio_on">الصوت مفعّل</string>
+    <string name="camera_audio_muted">الصوت متوقف</string>
+    <string name="camera_black_screen">شاشة سوداء</string>
+    <string name="camera_minimize">تصغير التطبيق</string>
+    <string name="camera_black_screen_wake">الشاشة السوداء مفعّلة. اضغط في أي مكان للإيقاظ.</string>
+    <string name="camera_taking_photo">جارٍ التقاط الصورة…</string>
+    <string name="camera_take_photo_count">التقاط صورة (%1$d)</string>
+    <string name="camera_photo_saved">حُفظت الصورة في الخزنة</string>
+    <string name="camera_photo_count">الصور في الخزنة: %1$d</string>
+    <string name="camera_photo_shutter">صورة</string>
+    <string name="camera_stop">إيقاف التسجيل</string>
+    <string name="camera_stop_confirm_title">إيقاف التسجيل؟</string>
+    <string name="camera_stop_confirm_body">سيُحفظ ما سُجِّل حتى الآن في الخزنة.</string>
+    <string name="camera_keep_recording">متابعة التسجيل</string>
+    <string name="camera_permission_title">يلزم إذن الكاميرا</string>
+    <string name="camera_permission_body">يلزم الوصول إلى الكاميرا لمعاينة العدسات وتسجيل الفيديو.</string>
+    <string name="camera_permission_grant">السماح بالكاميرا والميكروفون</string>
+    <string name="camera_open_settings">فتح إعدادات الهاتف</string>
+    <string name="camera_sensor_unavailable">هذه الكاميرا غير متوفرة على جهازك</string>
+    <string name="camera_in_use">الكاميرا مستخدمة أو غير متاحة</string>
+    <string name="camera_ultra_wide">عرض فائق الاتساع 0.5x</string>
+    <string name="camera_switch">التبديل بين الكاميرا الأمامية والخلفية</string>
+    <string name="camera_failed_title">فشل التسجيل</string>
+    <string name="camera_dismiss">تجاهل</string>
+    <string name="camera_retry">إعادة المحاولة</string>
+    <string name="camera_error_permission">هناك إذن مطلوب غير ممنوح.</string>
+    <string name="camera_error_camera">الكاميرا غير متاحة. أغلق التطبيقات الأخرى التي تستخدمها.</string>
+    <string name="camera_error_storage">لا توجد مساحة تخزين كافية.</string>
+    <string name="camera_error_restricted">منع نظام Android التسجيل في الخلفية.</string>
+    <string name="camera_error_unknown">تعذر بدء التسجيل.</string>
+    <string name="camera_starting">جارٍ البدء…</string>
+    <string name="camera_saving">جارٍ الحفظ…</string>
+    <string name="camera_zoom_label">التكبير</string>
+    <string name="camera_quality_label">جودة الفيديو، %1$s</string>
+    <string name="camera_quality_low">منخفضة</string>
+    <string name="camera_quality_data_saver">منخفضة • توفير المساحة</string>
+    <string name="camera_mic_on">الميكروفون يعمل</string>
+    <string name="camera_mic_off">الميكروفون متوقف</string>
+    <string name="camera_record">تسجيل</string>
+</resources>

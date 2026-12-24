@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vault_heading">الخزنة الآمنة</string>
+    <plurals name="vault_item_count">
+        <item quantity="zero">لا توجد عناصر محفوظة</item>
+        <item quantity="one">عنصر واحد محفوظ</item>
+        <item quantity="two">عنصران محفوظان</item>
+        <item quantity="few">%1$d عناصر محفوظة</item>
+        <item quantity="many">%1$d عنصرًا محفوظًا</item>
+        <item quantity="other">%1$d عنصر محفوظ</item>
+    </plurals>
+    <plurals name="vault_selected">
+        <item quantity="zero">لم يُحدَّد شيء</item>
+        <item quantity="one">عنصر واحد محدد</item>
+        <item quantity="two">عنصران محددان</item>
+        <item quantity="few">%1$d عناصر محددة</item>
+        <item quantity="many">%1$d عنصرًا محددًا</item>
+        <item quantity="other">%1$d عنصر محدد</item>
+    </plurals>
+    <string name="vault_select_hint">اضغط على العناصر لتحديدها</string>
+    <string name="vault_select">تحديد</string>
+    <string name="vault_select_all">تحديد الكل</string>
+    <string name="vault_clear">مسح التحديد</string>
+    <string name="vault_cancel">إلغاء</string>
+    <string name="vault_filter_all">الكل</string>
+    <string name="vault_filter_video">فيديو</string>
+    <string name="vault_filter_audio">صوت</string>
+    <string name="vault_filter_photo">صور</string>
+    <string name="vault_sort_newest">الأحدث أولًا</string>
+    <string name="vault_sort_oldest">الأقدم أولًا</string>
+    <string name="vault_empty_title">لا توجد تسجيلات بعد</string>
+    <string name="vault_empty_help">تُحفظ هنا مقاطع الفيديو والصوت والصور التي تلتقطها. ابدأ التسجيل من الشاشة الرئيسية أو شاشة الكاميرا، ثم عُد لتشغيلها أو مشاركتها أو تصديرها.</string>
+    <string name="vault_filter_empty">لا شيء يطابق عامل التصفية هذا</string>
+    <string name="vault_show_all">عرض الكل</string>
+    <string name="vault_batch_hint">حدِّد عناصر لحذفها أو مشاركتها أو تصديرها</string>
+    <string name="vault_delete">حذف</string>
+    <string name="vault_share">مشاركة</string>
+    <string name="vault_export">تصدير</string>
+    <string name="vault_edit">تعديل</string>
+    <string name="vault_open">فتح</string>
+    <string name="vault_undo">تراجع</string>
+    <string name="vault_delete_one_title">حذف هذا العنصر؟</string>
+    <string name="vault_delete_one_message">سيُحذف %1$s من الخزنة. يمكنك التراجع خلال ثوانٍ قليلة.</string>
+    <plurals name="vault_delete_many_title">
+        <item quantity="zero">حذف العناصر؟</item>
+        <item quantity="one">حذف عنصر واحد؟</item>
+        <item quantity="two">حذف عنصرين؟</item>
+        <item quantity="few">حذف %1$d عناصر؟</item>
+        <item quantity="many">حذف %1$d عنصرًا؟</item>
+        <item quantity="other">حذف %1$d عنصر؟</item>
+    </plurals>
+    <string name="vault_delete_many_message">ستُحذف العناصر المحددة من الخزنة. يمكنك التراجع خلال ثوانٍ قليلة.</string>
+    <plurals name="vault_deleted">
+        <item quantity="zero">لم يُحذف شيء</item>
+        <item quantity="one">حُذف عنصر واحد</item>
+        <item quantity="two">حُذف عنصران</item>
+        <item quantity="few">حُذفت %1$d عناصر</item>
+        <item quantity="many">حُذف %1$d عنصرًا</item>
+        <item quantity="other">حُذف %1$d عنصر</item>
+    </plurals>
+    <plurals name="vault_delete_failed">
+        <item quantity="zero">لم يتعذر حذف أي عنصر</item>
+        <item quantity="one">تعذر حذف عنصر واحد</item>
+        <item quantity="two">تعذر حذف عنصرين</item>
+        <item quantity="few">تعذر حذف %1$d عناصر</item>
+        <item quantity="many">تعذر حذف %1$d عنصرًا</item>
+        <item quantity="other">تعذر حذف %1$d عنصر</item>
+    </plurals>
+    <plurals name="vault_exported">
+        <item quantity="zero">لم يُحفظ أي عنصر</item>
+        <item quantity="one">حُفظ عنصر واحد في ذاكرة الجهاز</item>
+        <item quantity="two">حُفظ عنصران في ذاكرة الجهاز</item>
+        <item quantity="few">حُفظت %1$d عناصر في ذاكرة الجهاز</item>
+        <item quantity="many">حُفظ %1$d عنصرًا في ذاكرة الجهاز</item>
+        <item quantity="other">حُفظ %1$d عنصر في ذاكرة الجهاز</item>
+    </plurals>
+    <string name="vault_saved_to">تم الحفظ في %1$s</string>
+    <string name="vault_export_failed">فشل التصدير</string>
+    <string name="vault_share_failed">تعذر فتح المشاركة</string>
+    <string name="vault_play_failed">تعذر تشغيل هذا المقطع الصوتي</string>
+    <string name="vault_share_chooser">مشاركة من الخزنة</string>
+    <string name="vault_copy_saved">حُفظت النسخة المعدلة في الخزنة. الأصل لم يتغير.</string>
+    <string name="vault_copy_exported">صُدِّرت النسخة المعدلة. الأصل لم يتغير.</string>
+    <string name="vault_type_photo">صورة</string>
+    <string name="vault_type_video">فيديو، %1$s</string>
+    <string name="vault_type_audio">صوت، %1$s</string>
+    <string name="vault_type_audio_playing">يجري تشغيل الصوت، %1$s</string>
+    <string name="vault_with_audio">مع صوت</string>
+    <string name="vault_no_audio">بلا صوت</string>
+</resources>

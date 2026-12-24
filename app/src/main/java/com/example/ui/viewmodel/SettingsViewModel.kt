@@ -1,7 +1,9 @@
 package com.example.ui.viewmodel
 
 import android.app.Activity
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
+import com.example.R
 import androidx.lifecycle.viewModelScope
 import com.example.data.datastore.CleanupPolicy
 import com.example.data.datastore.PreferencesRepository
@@ -53,24 +55,27 @@ class SettingsViewModel(
 
     private fun securityContext() = preferencesRepository.context
 
+    /** Localised message text (the app context follows the per-app locale). */
+    private fun str(@StringRes id: Int, vararg args: Any): String = securityContext().getString(id, *args)
+
     /**
      * Storage quota, auto-delete and triggers can delete evidence or disarm protection, so they
      * change only in a real-PIN session. Returns false (and says why) otherwise.
      */
     private fun protectedChangeAllowed(): Boolean {
         if (AppSecurityManager.isDecoySession.value) {
-            _aliasSwitchMessage.value = "This setting is unavailable."
+            _aliasSwitchMessage.value = str(R.string.settings_msg_unavailable)
             return false
         }
         if (!AppSecurityManager.isRealSession.value) {
-            _aliasSwitchMessage.value = "Unlock with your security PIN to change this setting."
+            _aliasSwitchMessage.value = str(R.string.settings_msg_unlock_to_change)
             return false
         }
         return true
     }
 
     private fun reportWrite(ok: Boolean) {
-        if (!ok) _aliasSwitchMessage.value = "Could not save the setting. Please try again."
+        if (!ok) _aliasSwitchMessage.value = str(R.string.settings_msg_save_failed)
     }
 
     private suspend fun currentSettings(): UserSettings = try {
@@ -149,9 +154,9 @@ class SettingsViewModel(
             val targetAlias = preferredAlias ?: switchLauncherAliasUseCase.resolveAliasForName(name)
             val result = switchLauncherAliasUseCase.applyCustomProfile(name, targetAlias)
             if (result.isSuccess) {
-                _aliasSwitchMessage.value = "Launcher app drawer updated: Disguise profile active as '${name.ifBlank { targetAlias.name }}' (${targetAlias.aliasName})."
+                _aliasSwitchMessage.value = str(R.string.settings_msg_profile_applied, name.ifBlank { targetAlias.name })
             } else {
-                _aliasSwitchMessage.value = "Disguise profile updated: $name"
+                _aliasSwitchMessage.value = str(R.string.settings_msg_profile_updated, name)
             }
         }
     }
@@ -172,10 +177,10 @@ class SettingsViewModel(
     ) {
         val success = com.example.stealth.CustomShortcutManager.pinCustomShortcut(context, name, glyph, theme)
         if (success) {
-            _aliasSwitchMessage.value = "Pinned custom shortcut \"$name\" to home screen!"
+            _aliasSwitchMessage.value = str(R.string.settings_msg_shortcut_pinned, name)
             applyCustomProfile(name)
         } else {
-            _aliasSwitchMessage.value = "Home screen launcher shortcut pinning not supported on this device/launcher."
+            _aliasSwitchMessage.value = str(R.string.settings_msg_shortcut_unsupported)
         }
     }
 
@@ -187,14 +192,14 @@ class SettingsViewModel(
         val formattedIcon = com.example.stealth.CustomShortcutManager.createCustomImageShortcutBitmap(bitmap)
         val success = com.example.stealth.CustomShortcutManager.pinShortcutWithBitmap(context, name, formattedIcon)
         if (success) {
-            _aliasSwitchMessage.value = "Pinned shortcut \"$name\" with custom browsed icon to home screen!"
+            _aliasSwitchMessage.value = str(R.string.settings_msg_shortcut_pinned, name)
             viewModelScope.launch {
                 val savedPath = com.example.stealth.CustomShortcutManager.saveCustomIconToDisk(context, formattedIcon)
                 preferencesRepository.setCustomIconPath(savedPath)
                 applyCustomProfile(name)
             }
         } else {
-            _aliasSwitchMessage.value = "Home screen launcher shortcut pinning not supported on this device/launcher."
+            _aliasSwitchMessage.value = str(R.string.settings_msg_shortcut_unsupported)
         }
     }
 
@@ -203,14 +208,14 @@ class SettingsViewModel(
             val formattedIcon = com.example.stealth.CustomShortcutManager.createCustomImageShortcutBitmap(bitmap)
             val savedPath = com.example.stealth.CustomShortcutManager.saveCustomIconToDisk(context, formattedIcon)
             preferencesRepository.setCustomIconPath(savedPath)
-            _aliasSwitchMessage.value = "Custom icon from file manager loaded and saved."
+            _aliasSwitchMessage.value = str(R.string.settings_msg_icon_saved)
         }
     }
 
     fun clearCustomIcon() {
         viewModelScope.launch {
             preferencesRepository.setCustomIconPath("")
-            _aliasSwitchMessage.value = "Custom browsed icon cleared."
+            _aliasSwitchMessage.value = str(R.string.settings_msg_icon_cleared)
         }
     }
 
@@ -227,7 +232,7 @@ class SettingsViewModel(
                 preferencesRepository.setCustomIconPath(savedPath)
             }
             switchLauncherAliasUseCase.applyCustomProfile(name)
-            _aliasSwitchMessage.value = "Launcher disguise profile '$name' applied to app drawer."
+            _aliasSwitchMessage.value = str(R.string.settings_msg_profile_applied, name)
         }
     }
 
@@ -258,21 +263,21 @@ class SettingsViewModel(
             val result = withContext(Dispatchers.Default) {
                 AppSecurityManager.setAppLockEnabled(securityContext(), enabled, verified)
             }
-            showResult(result, if (enabled) "App lock enabled." else "App lock disabled. PIN code reset.")
+            showResult(result, if (enabled) str(R.string.settings_msg_lock_on) else str(R.string.settings_msg_lock_off))
         }
     }
 
     /** Sets a new 4-12 digit PIN. When a PIN already exists, [verified] must come from the PIN dialog. */
     fun setPinCode(pin: String, verified: VerifiedPin = VerifiedPin.NotRequired) {
         if (!AppSecurityManager.isValidPinFormat(pin)) {
-            _aliasSwitchMessage.value = "PIN must be 4 to 12 digits."
+            _aliasSwitchMessage.value = str(R.string.settings_pin_format_error, AppSecurityManager.MIN_PIN_LENGTH, AppSecurityManager.MAX_PIN_LENGTH)
             return
         }
         viewModelScope.launch {
             val result = withContext(Dispatchers.Default) {
                 withPinChars(pin) { AppSecurityManager.setRealPin(securityContext(), it, verified) }
             }
-            showResult(result, "Security PIN code set successfully. App lock enabled.")
+            showResult(result, str(R.string.settings_msg_pin_set))
         }
     }
 
@@ -281,7 +286,7 @@ class SettingsViewModel(
             val result = withContext(Dispatchers.Default) {
                 AppSecurityManager.removeRealPin(securityContext(), verified)
             }
-            showResult(result, "PIN deleted. App lock automatically disabled.")
+            showResult(result, str(R.string.settings_msg_pin_removed))
         }
     }
 
@@ -297,16 +302,16 @@ class SettingsViewModel(
         if (!enabled) {
             viewModelScope.launch {
                 val result = withContext(Dispatchers.Default) { AppSecurityManager.disableBiometric(securityContext()) }
-                showResult(result, "Biometric unlock disabled.")
+                showResult(result, str(R.string.settings_msg_bio_off))
             }
             return
         }
         if (activity == null) {
-            _aliasSwitchMessage.value = "Biometric setup could not start. Please try again."
+            _aliasSwitchMessage.value = str(R.string.settings_msg_bio_failed)
             return
         }
         AppSecurityManager.enrollBiometric(activity, verified) { result ->
-            showResult(result, "Biometric unlock activated. $biometricWarning")
+            showResult(result, str(R.string.settings_msg_bio_on))
         }
     }
 
@@ -316,13 +321,13 @@ class SettingsViewModel(
                 AppSecurityManager.setLockVaultOnly(securityContext(), enabled, verified)
             }
             AppSecurityManager.setVaultSessionUnlocked(false)
-            showResult(result, if (enabled) "Lock restricted to Vault only." else "Lock applied to entire app.")
+            showResult(result, if (enabled) str(R.string.settings_msg_scope_vault) else str(R.string.settings_msg_scope_app))
         }
     }
 
     private fun updateRolePin(role: PinRole, pin: String?, verified: VerifiedPin, success: String) {
         if (pin != null && !AppSecurityManager.isValidPinFormat(pin)) {
-            _aliasSwitchMessage.value = "PIN must be 4 to 12 digits."
+            _aliasSwitchMessage.value = str(R.string.settings_pin_format_error, AppSecurityManager.MIN_PIN_LENGTH, AppSecurityManager.MAX_PIN_LENGTH)
             return
         }
         viewModelScope.launch {
@@ -340,24 +345,24 @@ class SettingsViewModel(
     /** A blank [pin] disables the panic PIN. */
     fun updatePanicPin(pin: String, verified: VerifiedPin) {
         if (pin.isBlank()) {
-            updateRolePin(PinRole.PANIC, null, verified, "Panic Wipe PIN disabled.")
+            updateRolePin(PinRole.PANIC, null, verified, str(R.string.settings_msg_panic_off))
         } else {
-            updateRolePin(PinRole.PANIC, pin, verified, "Panic Wipe PIN configured.")
+            updateRolePin(PinRole.PANIC, pin, verified, str(R.string.settings_msg_panic_set))
         }
     }
 
-    fun clearPanicPin(verified: VerifiedPin) = updateRolePin(PinRole.PANIC, null, verified, "Panic Wipe PIN cleared.")
+    fun clearPanicPin(verified: VerifiedPin) = updateRolePin(PinRole.PANIC, null, verified, str(R.string.settings_msg_panic_off))
 
     /** A blank [pin] disables the decoy PIN. */
     fun updateDecoyPin(pin: String, verified: VerifiedPin) {
         if (pin.isBlank()) {
-            updateRolePin(PinRole.DECOY, null, verified, "Decoy PIN disabled.")
+            updateRolePin(PinRole.DECOY, null, verified, str(R.string.settings_msg_decoy_off))
         } else {
-            updateRolePin(PinRole.DECOY, pin, verified, "Decoy PIN configured.")
+            updateRolePin(PinRole.DECOY, pin, verified, str(R.string.settings_msg_decoy_set))
         }
     }
 
-    fun clearDecoyPin(verified: VerifiedPin) = updateRolePin(PinRole.DECOY, null, verified, "Decoy PIN cleared.")
+    fun clearDecoyPin(verified: VerifiedPin) = updateRolePin(PinRole.DECOY, null, verified, str(R.string.settings_msg_decoy_off))
 
     fun switchLauncherAlias(alias: LauncherAlias) {
         viewModelScope.launch {
@@ -365,10 +370,24 @@ class SettingsViewModel(
             preferencesRepository.setCustomIconPath("")
             val result = switchLauncherAliasUseCase(alias)
             if (result.isSuccess) {
-                _aliasSwitchMessage.value = "Launcher app drawer updated: Active profile switched to ${alias.aliasName}."
+                _aliasSwitchMessage.value = str(R.string.settings_msg_alias_switched)
             } else {
-                _aliasSwitchMessage.value = "Failed to switch alias: ${result.exceptionOrNull()?.message}"
+                _aliasSwitchMessage.value = str(R.string.settings_msg_alias_failed)
             }
+        }
+    }
+
+    /** Restarts the background trigger service (fix button in Settings → Triggers). Not a settings change. */
+    fun restartBackgroundService(context: android.content.Context) {
+        HardwareTriggerService.start(context)
+        com.example.trigger.ProtectionStatus.refresh(context)
+    }
+
+    /** In-app simulator for the trigger sequence. The controller makes binder calls, so stay off the main thread. */
+    fun simulateTriggerKey(context: android.content.Context, step: com.example.trigger.HardwareKeyStep) {
+        val appContext = context.applicationContext
+        viewModelScope.launch(Dispatchers.Default) {
+            HardwareTriggerController.onHardwareKeyPressed(appContext, step)
         }
     }
 
@@ -388,10 +407,10 @@ class SettingsViewModel(
             reconfigureTriggers()
             if (enabled) {
                 HardwareTriggerService.start(context)
-                _aliasSwitchMessage.value = "Hardware button listener service armed."
+                _aliasSwitchMessage.value = str(R.string.settings_msg_listener_on)
             } else {
                 HardwareTriggerService.stop(context)
-                _aliasSwitchMessage.value = "Hardware button listener service stopped."
+                _aliasSwitchMessage.value = str(R.string.settings_msg_listener_off)
             }
         }
     }
@@ -477,7 +496,7 @@ class SettingsViewModel(
             if (!ok) {
                 reportWrite(false)
             } else {
-                _aliasSwitchMessage.value = if (enabled) "Emergency photo capture enabled." else "Emergency photo capture disabled."
+                _aliasSwitchMessage.value = if (enabled) str(R.string.settings_msg_photos_on) else str(R.string.settings_msg_photos_off)
             }
         }
     }
@@ -505,7 +524,7 @@ class SettingsViewModel(
             if (!ok) {
                 reportWrite(false)
             } else {
-                _aliasSwitchMessage.value = if (enabled) "Emergency audio recording enabled." else "Emergency audio recording disabled."
+                _aliasSwitchMessage.value = if (enabled) str(R.string.settings_msg_audio_on) else str(R.string.settings_msg_audio_off)
             }
         }
     }
@@ -534,7 +553,7 @@ class SettingsViewModel(
             reconfigureTriggers()
             val context = securityContext()
             if (enabled) HardwareTriggerService.start(context) else HardwareTriggerService.stop(context)
-            _aliasSwitchMessage.value = if (enabled) "Shake gesture trigger armed." else "Shake gesture trigger disabled."
+            _aliasSwitchMessage.value = if (enabled) str(R.string.settings_msg_shake_on) else str(R.string.settings_msg_shake_off)
         }
     }
 
@@ -552,7 +571,7 @@ class SettingsViewModel(
             if (!ok) {
                 reportWrite(false)
             } else {
-                _aliasSwitchMessage.value = if (enabled) "Fake crash disguise active." else "Standard PIN error active."
+                _aliasSwitchMessage.value = if (enabled) str(R.string.settings_msg_fake_crash_on) else str(R.string.settings_msg_fake_crash_off)
             }
         }
     }
@@ -561,7 +580,7 @@ class SettingsViewModel(
         viewModelScope.launch {
             val hasPin = AppSecurityManager.hasPinConfigured(securityContext())
             if (enabled && !hasPin) {
-                _aliasSwitchMessage.value = "Security PIN required! Set up a PIN first in Security & Options."
+                _aliasSwitchMessage.value = str(R.string.settings_calculator_need_pin)
                 preferencesRepository.setCalculatorDisguiseEnabled(false)
                 return@launch
             }
@@ -569,7 +588,7 @@ class SettingsViewModel(
             if (!ok) {
                 reportWrite(false)
             } else {
-                _aliasSwitchMessage.value = if (enabled) "Calculator Disguise Launch active." else "Calculator Disguise disabled."
+                _aliasSwitchMessage.value = if (enabled) str(R.string.settings_msg_calc_on) else str(R.string.settings_msg_calc_off)
             }
         }
     }

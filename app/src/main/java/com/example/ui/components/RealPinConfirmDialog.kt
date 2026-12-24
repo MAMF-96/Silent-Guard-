@@ -10,10 +10,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -30,17 +33,19 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.example.R
 import com.example.security.AppSecurityManager
 import com.example.security.VerifiedPin
 import com.example.ui.theme.LocalCustomTheme
-import com.example.ui.theme.RedEmergency
+import com.example.ui.theme.semantic
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -89,14 +94,17 @@ fun RealPinConfirmDialog(
     }
 
     val isLockedOut = lockoutRemainingMs > 0L
+    val formatError = stringResource(R.string.comp_pin_format_error)
+    val incorrectError = stringResource(R.string.comp_pin_incorrect)
 
     fun submit() {
         if (isVerifying || isLockedOut) return
         if (!AppSecurityManager.isValidPinFormat(pinInput)) {
-            errorText = "Enter your 4-12 digit security PIN."
+            errorText = formatError
             return
         }
         isVerifying = true
+        errorText = null
         val candidate = pinInput.toCharArray()
         pinInput = ""
         scope.launch {
@@ -115,7 +123,7 @@ fun RealPinConfirmDialog(
             } else {
                 pinInput = ""
                 lockoutRemainingMs = AppSecurityManager.getLockoutRemainingMs(context)
-                errorText = if (lockoutRemainingMs > 0L) null else "Incorrect PIN."
+                errorText = if (lockoutRemainingMs > 0L) null else incorrectError
             }
         }
     }
@@ -127,20 +135,20 @@ fun RealPinConfirmDialog(
                 .clip(RoundedCornerShape(16.dp))
                 .background(theme.surfaceElevated)
                 .border(1.dp, theme.border, RoundedCornerShape(16.dp))
+                .verticalScroll(rememberScrollState())
                 .padding(20.dp)
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text(
-                    text = request.title.uppercase(),
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp,
-                    color = theme.textPrimary
+                    text = request.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = theme.textPrimary,
+                    modifier = Modifier.semantics { heading() }
                 )
                 Text(
                     text = request.description,
-                    fontSize = 12.sp,
-                    color = theme.textMuted
+                    style = MaterialTheme.typography.bodySmall,
+                    color = theme.textSecondary
                 )
                 OutlinedTextField(
                     value = pinInput,
@@ -151,7 +159,8 @@ fun RealPinConfirmDialog(
                         }
                     },
                     enabled = !isLockedOut && !isVerifying,
-                    placeholder = { Text("Current security PIN", color = theme.textMuted) },
+                    isError = errorText != null,
+                    label = { Text(stringResource(R.string.comp_pin_field_label)) },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
@@ -166,18 +175,20 @@ fun RealPinConfirmDialog(
                         .testTag("real_pin_confirm_input")
                 )
                 val message = when {
-                    isLockedOut -> "Too many wrong PINs. Try again in ${formatLockoutRemaining(lockoutRemainingMs)}."
-                    isVerifying -> "Verifying..."
+                    isLockedOut -> stringResource(
+                        R.string.comp_pin_locked,
+                        formatLockoutRemaining(lockoutRemainingMs)
+                    )
+                    isVerifying -> stringResource(R.string.comp_pin_verifying)
                     else -> errorText
                 }
-                if (message != null) {
-                    Text(
-                        text = message,
-                        color = if (isVerifying) theme.textMuted else RedEmergency,
-                        fontSize = 11.sp,
-                        fontFamily = FontFamily.Monospace
-                    )
-                }
+                // Announce the lockout once, not on every countdown tick.
+                val lockAnnouncement = remember(isLockedOut) { if (isLockedOut) message else null }
+                PinStatusMessage(
+                    message = message,
+                    isError = !isVerifying,
+                    announcement = if (isLockedOut) lockAnnouncement else message
+                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End
@@ -186,10 +197,10 @@ fun RealPinConfirmDialog(
                         onClick = { if (!isVerifying) onDismiss() },
                         colors = ButtonDefaults.buttonColors(
                             containerColor = Color.Transparent,
-                            contentColor = theme.textMuted
+                            contentColor = theme.textSecondary
                         )
                     ) {
-                        Text("CANCEL", fontFamily = FontFamily.Monospace)
+                        Text(stringResource(R.string.comp_cancel))
                     }
                     Spacer(modifier = Modifier.width(8.dp))
                     Button(
@@ -197,11 +208,11 @@ fun RealPinConfirmDialog(
                         enabled = !isLockedOut && !isVerifying,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = theme.primary,
-                            contentColor = if (theme.isDark) Color(0xFF0A0E17) else Color.White
+                            contentColor = MaterialTheme.semantic.onAccent
                         ),
                         modifier = Modifier.testTag("real_pin_confirm_button")
                     ) {
-                        Text("CONFIRM", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.comp_confirm), fontWeight = FontWeight.Bold)
                     }
                 }
             }
