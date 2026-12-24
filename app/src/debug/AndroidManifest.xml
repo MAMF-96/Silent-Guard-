@@ -9,6 +9,7 @@
             <intent-filter>
                 <action android:name="com.example.debug.CONFIGURE" />
                 <action android:name="com.example.debug.STOP_RECORDING" />
+                <action android:name="com.example.debug.SIMULATE_SEQUENCE" />
             </intent-filter>
         </receiver>
     </application>

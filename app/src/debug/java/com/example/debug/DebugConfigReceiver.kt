@@ -6,6 +6,7 @@ import android.content.Intent
 import android.util.Log
 import com.example.data.datastore.PreferencesRepository
 import com.example.recording.RecordingSessionController
+import com.example.trigger.HardwareKeyStep
 import com.example.trigger.HardwareTriggerController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -33,6 +34,17 @@ class DebugConfigReceiver : BroadcastReceiver() {
                         HardwareTriggerController.configureDetector(repo.userSettingsFlow.first(), app)
                         Log.i(TAG, "Trigger configured for e2e")
                     }
+                    ACTION_SIMULATE -> {
+                        // Feeds the default video sequence straight into the detector, so the
+                        // start path can be checked independently of key delivery.
+                        val repo = PreferencesRepository(app)
+                        var t = android.os.SystemClock.elapsedRealtime()
+                        for (step in listOf(HardwareKeyStep.DOWN, HardwareKeyStep.UP, HardwareKeyStep.DOWN)) {
+                            val r = HardwareTriggerController.onHardwareKeyPressed(app, step, repo, t)
+                            Log.i(TAG, "Simulated $step -> $r")
+                            t += 300L
+                        }
+                    }
                     ACTION_STOP -> {
                         RecordingSessionController.stopRecording(app, "e2e stop")
                         Log.i(TAG, "Stop requested")
@@ -50,6 +62,7 @@ class DebugConfigReceiver : BroadcastReceiver() {
         private const val TAG = "DebugConfigReceiver"
         const val ACTION_CONFIGURE = "com.example.debug.CONFIGURE"
         const val ACTION_STOP = "com.example.debug.STOP_RECORDING"
+        const val ACTION_SIMULATE = "com.example.debug.SIMULATE_SEQUENCE"
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     }
 }

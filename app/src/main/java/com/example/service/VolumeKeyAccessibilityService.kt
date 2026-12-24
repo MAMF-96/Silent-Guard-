@@ -45,6 +45,7 @@ class VolumeKeyAccessibilityService : AccessibilityService() {
             KeyEvent.KEYCODE_VOLUME_DOWN -> HardwareKeyStep.DOWN
             else -> return false
         }
+        Log.d(TAG, "Key ${event.keyCode} action=${event.action} repeat=${event.repeatCount}")
         if (event.action != KeyEvent.ACTION_UP || event.repeatCount != 0 || event.isCanceled) {
             return false
         }
@@ -61,12 +62,15 @@ class VolumeKeyAccessibilityService : AccessibilityService() {
         keyScope.launch {
             try {
                 if (repo.isHardwareTriggerEnabledFast()) {
-                    HardwareTriggerController.onHardwareKeyPressed(
+                    val result = HardwareTriggerController.onHardwareKeyPressed(
                         context = appContext,
                         step = step,
                         preferencesRepository = repo,
                         currentTimeMs = stepTimeMs
                     )
+                    Log.d(TAG, "Step $step -> $result")
+                } else {
+                    Log.d(TAG, "Step $step ignored: trigger disabled")
                 }
             } catch (e: RuntimeException) {
                 Log.e(TAG, "Failed processing volume key step", e)

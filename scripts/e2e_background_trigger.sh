@@ -69,8 +69,13 @@ stop_recording() {
 
 run_case() {
   local name="$1"
-  adb logcat -c
-  send_sequence
+  local how="${2:-keys}"
+  adb shell log -t E2E "=== case $name ($how) ==="
+  if [ "$how" = "simulate" ]; then
+    adb shell am broadcast -n "$RECEIVER" -a com.example.debug.SIMULATE_SEQUENCE
+  else
+    send_sequence
+  fi
   if wait_recording; then
     log "PASS: $name"
     sleep 4
@@ -82,14 +87,24 @@ run_case() {
   fi
   log "FAIL: $name (RecordingService never became foreground)"
   adb logcat -d > "$OUT/logcat-$name.txt"
+  adb shell dumpsys accessibility > "$OUT/dumpsys-accessibility-$name.txt"
+  adb shell dumpsys activity services "$PKG" > "$OUT/dumpsys-services-$name.txt"
+  adb shell pidof "$PKG" > "$OUT/pid-$name.txt" || true
   return 1
 }
 
 FAILED=0
 
-log "Case 1: app in background, screen on"
+adb shell dumpsys accessibility > "$OUT/dumpsys-accessibility-start.txt"
+
+log "Case 0: app in background, simulated sequence (start path only)"
 adb shell input keyevent KEYCODE_HOME
 sleep 12
+run_case background-simulated simulate || FAILED=1
+
+log "Case 1: app in background, screen on, real key events"
+adb shell input keyevent KEYCODE_HOME
+sleep 5
 run_case background-screen-on || FAILED=1
 
 log "Case 2: screen off, keyguard"
