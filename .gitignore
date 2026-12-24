@@ -22,3 +22,4 @@ debug.keystore
 *.p12
 .env.*
 !.env.example
+dist/
