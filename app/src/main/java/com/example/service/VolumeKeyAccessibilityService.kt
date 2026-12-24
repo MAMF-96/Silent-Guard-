@@ -1,8 +1,13 @@
 package com.example.service
 
 import android.accessibilityservice.AccessibilityService
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.os.PowerManager
 import android.os.SystemClock
+import androidx.core.content.ContextCompat
 import android.util.Log
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
@@ -10,6 +15,7 @@ import com.example.data.datastore.PreferencesRepository
 import com.example.trigger.HardwareKeyStep
 import com.example.trigger.HardwareTriggerController
 import com.example.trigger.ProtectionStatus
+import com.example.trigger.ScreenOffVolumeKeySession
 import com.example.trigger.TriggerServiceStarter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -24,6 +30,18 @@ import kotlinx.coroutines.launch
 class VolumeKeyAccessibilityService : AccessibilityService() {
 
     private var preferencesRepository: PreferencesRepository? = null
+    private var screenOffKeys: ScreenOffVolumeKeySession? = null
+
+    /** Screen off: keys bypass accessibility, so a media session catches them instead. */
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            when (intent.action) {
+                Intent.ACTION_SCREEN_OFF -> screenOffKeys?.activate()
+                Intent.ACTION_SCREEN_ON -> screenOffKeys?.release()
+            }
+        }
+    }
+    private var screenReceiverRegistered = false
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -36,6 +54,24 @@ class VolumeKeyAccessibilityService : AccessibilityService() {
             Log.w(TAG, "Could not configure trigger detectors", e)
         }
         keyScope.launch { ProtectionStatus.refresh(applicationContext) }
+        val offKeys = ScreenOffVolumeKeySession(applicationContext)
+        screenOffKeys = offKeys
+        try {
+            ContextCompat.registerReceiver(
+                this,
+                screenReceiver,
+                IntentFilter().apply {
+                    addAction(Intent.ACTION_SCREEN_OFF)
+                    addAction(Intent.ACTION_SCREEN_ON)
+                },
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+            screenReceiverRegistered = true
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Could not watch screen state", e)
+        }
+        val power = getSystemService(Context.POWER_SERVICE) as? PowerManager
+        if (power != null && !power.isInteractive) offKeys.activate()
         Log.i(TAG, "Volume key accessibility service connected")
     }
 
@@ -88,7 +124,21 @@ class VolumeKeyAccessibilityService : AccessibilityService() {
         // Nothing to interrupt.
     }
 
+    private fun stopScreenOffKeys() {
+        if (screenReceiverRegistered) {
+            try {
+                unregisterReceiver(screenReceiver)
+            } catch (e: IllegalArgumentException) {
+                Log.w(TAG, "Screen receiver was not registered", e)
+            }
+            screenReceiverRegistered = false
+        }
+        screenOffKeys?.release()
+        screenOffKeys = null
+    }
+
     override fun onUnbind(intent: Intent?): Boolean {
+        stopScreenOffKeys()
         HardwareTriggerController.setAccessibilityActive(false)
         val appContext = applicationContext
         keyScope.launch { ProtectionStatus.updateStatusNotification(appContext) }
@@ -96,6 +146,7 @@ class VolumeKeyAccessibilityService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        stopScreenOffKeys()
         HardwareTriggerController.setAccessibilityActive(false)
         super.onDestroy()
     }
