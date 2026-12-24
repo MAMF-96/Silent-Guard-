@@ -1,14 +1,18 @@
 package com.example.trigger
 
+import android.Manifest
 import android.app.ActivityManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import com.example.R
+import com.example.audio.EmergencyAudioRecordingController
 import com.example.camera.EmergencyPhotoCaptureController
 import com.example.recording.RecordingErrorType
 import com.example.recording.RecordingSessionController
@@ -20,8 +24,13 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
 /** Which capture pipeline a trigger wants to start. */
@@ -52,6 +61,22 @@ enum class TriggerStartOutcome {
     FAILED
 }
 
+/** Something that happened to a start request after [TriggerServiceStarter.start] returned. */
+data class TriggerSignal(
+    val seq: Long,
+    val target: TriggerTarget,
+    val kind: Kind,
+    val message: String? = null
+) {
+    enum class Kind {
+        /** The tap-to-start notification is showing; nothing runs until the user taps it. */
+        FALLBACK_POSTED,
+
+        /** The start was refused; nothing is capturing. */
+        FAILED
+    }
+}
+
 /**
  * Single, crash-safe entry point for starting camera/microphone foreground services from
  * triggers (hardware keys, shake, quick actions).
@@ -74,7 +99,8 @@ object TriggerServiceStarter {
     const val FALLBACK_CHANNEL_ID = "silent_guard_trigger_fallback_v1"
     const val FALLBACK_NOTIFICATION_ID = 9231
     private const val FALLBACK_REQUEST_CODE = 9232
-    private const val ACTIVITY_HANDOFF_TIMEOUT_MS = 1500L
+    // Long enough for the screen to wake when the trigger fires with the display off.
+    private const val ACTIVITY_HANDOFF_TIMEOUT_MS = 3000L
 
     private val exceptionHandler = CoroutineExceptionHandler { _, throwable ->
         Log.e(TAG, "Uncaught failure in trigger coroutine", throwable)
@@ -85,6 +111,39 @@ object TriggerServiceStarter {
 
     /** The request waiting for [TriggerLaunchActivity] (or the notification tap) to run it. */
     private val pendingRequest = AtomicReference<TriggerStartRequest?>(null)
+
+    private val signalSeq = AtomicLong(0L)
+    private val _signals = MutableSharedFlow<TriggerSignal>(
+        replay = 16,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST
+    )
+
+    /** Late outcomes of start requests. Filter by `seq > currentSignalSeq()` taken before starting. */
+    val signals: SharedFlow<TriggerSignal> = _signals.asSharedFlow()
+
+    fun currentSignalSeq(): Long = signalSeq.get()
+
+    private fun emitSignal(target: TriggerTarget, kind: TriggerSignal.Kind, message: String? = null) {
+        _signals.tryEmit(TriggerSignal(signalSeq.incrementAndGet(), target, kind, message))
+    }
+
+    /**
+     * Runtime permissions without which the pipeline for [target] cannot capture anything.
+     * Video without the microphone permission still records (muted), so only CAMERA is required
+     * whatever [audioEnabled] says.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    fun requiredPermissions(target: TriggerTarget, audioEnabled: Boolean = true): List<String> =
+        when (target) {
+            TriggerTarget.VIDEO -> listOf(Manifest.permission.CAMERA)
+            TriggerTarget.AUDIO -> listOf(Manifest.permission.RECORD_AUDIO)
+            TriggerTarget.PHOTO -> listOf(Manifest.permission.CAMERA)
+        }
+
+    fun hasRequiredPermissions(context: Context, target: TriggerTarget, audioEnabled: Boolean = true): Boolean =
+        requiredPermissions(target, audioEnabled).all { permission ->
+            ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+        }
 
     fun start(context: Context, request: TriggerStartRequest): TriggerStartOutcome {
         val appContext = context.applicationContext
@@ -157,9 +216,10 @@ object TriggerServiceStarter {
             val posted = postFallbackNotification(context, request)
             if (!posted) {
                 pendingRequest.compareAndSet(request, null)
-                reportFailure(request.target, "Background start blocked and notifications are unavailable")
+                reportFailure(request.target, BLOCKED_NO_NOTIFICATIONS)
                 return TriggerStartOutcome.FAILED
             }
+            emitSignal(request.target, TriggerSignal.Kind.FALLBACK_POSTED)
             return TriggerStartOutcome.DEFERRED
         }
 
@@ -168,8 +228,11 @@ object TriggerServiceStarter {
         scope.launch {
             delay(ACTIVITY_HANDOFF_TIMEOUT_MS)
             if (pendingRequest.get() === request) {
-                if (!postFallbackNotification(context, request)) {
+                if (postFallbackNotification(context, request)) {
+                    emitSignal(request.target, TriggerSignal.Kind.FALLBACK_POSTED)
+                } else if (pendingRequest.compareAndSet(request, null)) {
                     Log.w(TAG, "Fallback notification could not be posted for ${request.target}")
+                    reportFailure(request.target, BLOCKED_NO_NOTIFICATIONS)
                 }
             }
         }
@@ -178,6 +241,11 @@ object TriggerServiceStarter {
 
     /** Called by [TriggerLaunchActivity]: takes the pending request so it runs only once. */
     internal fun consumePendingRequest(): TriggerStartRequest? = pendingRequest.getAndSet(null)
+
+    /** Drops a pending request for [target] that an explicit request supersedes. */
+    internal fun discardPendingRequest(target: TriggerTarget) {
+        pendingRequest.getAndUpdate { pending -> if (pending?.target == target) null else pending }
+    }
 
     internal fun cancelFallbackNotification(context: Context) {
         try {
@@ -243,7 +311,11 @@ object TriggerServiceStarter {
         }
     }
 
+    private const val BLOCKED_NO_NOTIFICATIONS =
+        "Background start blocked and notifications are off, so no tap-to-start prompt could be shown"
+
     private fun reportFailure(target: TriggerTarget, message: String) {
+        emitSignal(target, TriggerSignal.Kind.FAILED, message)
         when (target) {
             TriggerTarget.VIDEO -> RecordingSessionController.updateState(
                 RecordingState.Error(
@@ -252,7 +324,7 @@ object TriggerServiceStarter {
                 )
             )
             TriggerTarget.PHOTO -> EmergencyPhotoCaptureController.onStartFailed(message)
-            TriggerTarget.AUDIO -> Log.e(TAG, "Emergency audio could not start: $message")
+            TriggerTarget.AUDIO -> EmergencyAudioRecordingController.onStartFailed(message)
         }
     }
 }

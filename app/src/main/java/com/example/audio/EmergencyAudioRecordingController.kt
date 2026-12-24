@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import com.example.service.EmergencyAudioService
+import com.example.storage.WipeGuard
+import com.example.trigger.CaptureAlerts
 import com.example.trigger.TriggerServiceStarter
 import com.example.trigger.TriggerStartRequest
 import com.example.trigger.TriggerTarget
@@ -33,7 +35,17 @@ object EmergencyAudioRecordingController {
     private val _lastSavedFile = MutableStateFlow<File?>(null)
     val lastSavedFile: StateFlow<File?> = _lastSavedFile.asStateFlow()
 
+    private val _lastError = MutableStateFlow<String?>(null)
+    /** Why the last audio capture failed; cleared when a new one starts. */
+    val lastError: StateFlow<String?> = _lastError.asStateFlow()
+
+    fun onStartFailed(message: String) {
+        Log.e(TAG, "Emergency audio failed: $message")
+        _lastError.value = message
+    }
+
     fun updateRecordingState(recording: Boolean) {
+        if (recording) _lastError.value = null
         _isRecording.value = recording
         if (!recording) {
             _durationSeconds.value = 0L
@@ -54,7 +66,13 @@ object EmergencyAudioRecordingController {
     }
 
     fun startRecording(context: Context) {
-        if (_isRecording.value) return
+        if (_isRecording.value || WipeGuard.isWiping(context)) return
+        if (!TriggerServiceStarter.hasRequiredPermissions(context, TriggerTarget.AUDIO)) {
+            val message = "Microphone permission is required to record audio."
+            onStartFailed(message)
+            CaptureAlerts.notifyCaptureFailed(context, TriggerTarget.AUDIO, message)
+            return
+        }
         // Crash-safe: direct start when visible, otherwise visible-activity hand-off /
         // tap-to-start notification (background FGS starts are blocked on Android 12+).
         val outcome = TriggerServiceStarter.start(

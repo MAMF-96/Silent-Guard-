@@ -31,14 +31,13 @@ class MainViewModel(
 
     val recordingState: StateFlow<RecordingState> = RecordingSessionController.recordingState
 
-    val isHardwareTriggerServiceRunning: StateFlow<Boolean> =
-        com.example.trigger.HardwareTriggerController.isServiceRunning
+    /** What is actually armed; drives the protection status surfaces. */
+    val protectionState: StateFlow<com.example.trigger.ProtectionState> =
+        com.example.trigger.ProtectionStatus.state
 
-    val hardwareSequenceResult: StateFlow<com.example.trigger.SequenceResult> =
-        com.example.trigger.HardwareTriggerController.lastResult
-
-    val hardwareTriggerCount: StateFlow<Int> =
-        com.example.trigger.HardwareTriggerController.triggerCount
+    fun refreshProtectionStatus() {
+        com.example.trigger.ProtectionStatus.refresh(context)
+    }
 
     // K6: settings are collected eagerly into a MutableStateFlow; [settingsLoaded] flips to true only
     // after the first real emission so the empty default UserSettings() never drives unlocked UI.
@@ -66,8 +65,6 @@ class MainViewModel(
     // Emergency Audio Pipeline (Sequence C)
     val isAudioRecording: StateFlow<Boolean> = com.example.audio.EmergencyAudioRecordingController.isRecording
     val audioDuration: StateFlow<String> = com.example.audio.EmergencyAudioRecordingController.formattedDuration
-    val audioTriggerCount: StateFlow<Int> = com.example.trigger.HardwareTriggerController.audioTriggerCount
-    val sequenceResultC: StateFlow<com.example.trigger.SequenceResult> = com.example.trigger.HardwareTriggerController.lastResultC
 
     fun toggleAudioRecording() {
         com.example.audio.EmergencyAudioRecordingController.toggleRecording(context)
@@ -80,9 +77,11 @@ class MainViewModel(
         readBatteryLevel()
         viewModelScope.launch {
             preferencesRepository.userSettingsFlow.collect { settings ->
+                // Detector config and its fast cache first: observers of the values below rely on it.
+                com.example.trigger.HardwareTriggerController.configureDetector(settings, context)
                 _userSettings.value = settings
                 _settingsLoaded.value = true
-                com.example.trigger.HardwareTriggerController.configureDetector(settings)
+                com.example.trigger.ProtectionStatus.refresh(context)
             }
         }
     }
@@ -137,47 +136,12 @@ class MainViewModel(
         com.example.recording.RecordingSessionController.resetToIdle()
     }
 
-    fun simulateHardwareTestClick(direction: com.example.trigger.VolumeKeyDirection, triggerRealAction: Boolean = false) {
-        val step = if (direction == com.example.trigger.VolumeKeyDirection.UP) com.example.trigger.HardwareKeyStep.UP else com.example.trigger.HardwareKeyStep.DOWN
-        com.example.trigger.HardwareTriggerController.onHardwareKeyPressed(
-            context = context,
-            step = step,
-            preferencesRepository = preferencesRepository
-        )
-    }
-
     // Emergency Photo Capture (Sequence B)
     val photoCaptureState = com.example.camera.EmergencyPhotoCaptureController.photoCaptureState
     val isPhotoServiceRunning = com.example.camera.EmergencyPhotoCaptureController.isServiceRunning
-    val photoTriggerCount = com.example.trigger.HardwareTriggerController.photoTriggerCount
     val sequenceResultB = com.example.trigger.HardwareTriggerController.lastResultB
 
     fun captureSinglePhoto() {
         com.example.camera.EmergencyPhotoCaptureController.captureSinglePhoto(context, "Main Screen Single-Shot Button")
-    }
-
-    fun toggleEmergencyPhotos() {
-        captureSinglePhoto()
-    }
-
-    fun startEmergencyPhotos() {
-        captureSinglePhoto()
-    }
-
-    fun stopEmergencyPhotos() {
-        com.example.camera.EmergencyPhotoCaptureController.stopPhotoCapture(context, "Main Screen Stop")
-    }
-
-    fun simulateHardwareTestPhotoClick(direction: com.example.trigger.VolumeKeyDirection, triggerRealAction: Boolean = false) {
-        val step = if (direction == com.example.trigger.VolumeKeyDirection.UP) com.example.trigger.HardwareKeyStep.UP else com.example.trigger.HardwareKeyStep.DOWN
-        com.example.trigger.HardwareTriggerController.onHardwareKeyPressed(
-            context = context,
-            step = step,
-            preferencesRepository = preferencesRepository
-        )
-    }
-
-    fun resetSequenceTest() {
-        com.example.trigger.HardwareTriggerController.resetProgress()
     }
 }

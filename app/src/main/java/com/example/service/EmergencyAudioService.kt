@@ -5,7 +5,6 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
-import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.media.MediaRecorder
@@ -18,30 +17,47 @@ import com.example.MainActivity
 import com.example.R
 import com.example.audio.EmergencyAudioRecordingController
 import com.example.data.datastore.PreferencesRepository
+import com.example.data.datastore.UserSettings
 import com.example.permissions.PermissionManager
+import com.example.recording.satisfyForegroundContract
+import com.example.recording.settingsOrDefault
 import com.example.storage.StorageRepository
+import com.example.storage.WipeGuard
+import com.example.trigger.CaptureAlerts
+import com.example.trigger.TriggerTarget
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 class EmergencyAudioService : Service() {
 
-    private val serviceScope = CoroutineScope(Dispatchers.Main + Job())
+    private val exceptionHandler = CoroutineExceptionHandler { _, error ->
+        Log.e(TAG, "Unhandled failure in audio coroutine", error)
+        // A live recording keeps running; only a failed start is fatal.
+        if (mediaRecorder == null) {
+            failStart("Audio recording could not start: ${error.localizedMessage ?: "Unknown error"}")
+        }
+    }
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main + exceptionHandler)
     private var mediaRecorder: MediaRecorder? = null
     private var currentAudioFile: File? = null
     private var wakeLock: PowerManager.WakeLock? = null
+    private var startJob: Job? = null
     private var tickerJob: Job? = null
     private var startTimeMs: Long = 0L
     private var foregroundStarted = false
-    private var isStopping = false
+    // Bumped for every recording, so sealing an older file cannot stop a newer one.
+    private var sessionGeneration = 0
+    private var latestStartId = 0
     @Volatile private var stealthNotifications = true
     // Outlives serviceScope so the vault seal of the finished file can complete.
     private val sealScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -50,43 +66,75 @@ class EmergencyAudioService : Service() {
     private val storageRepository by lazy { StorageRepository(applicationContext, preferencesRepository) }
     private val notificationManager by lazy { getSystemService(NOTIFICATION_SERVICE) as NotificationManager }
 
+    private val isBusy: Boolean
+        get() = mediaRecorder != null || startJob?.isActive == true
+
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val action = intent?.action ?: ACTION_START_AUDIO
-
-        // startForeground() first and unconditionally, before any early stopSelf().
-        if (!ensureForeground()) {
-            EmergencyAudioRecordingController.updateRecordingState(false)
-            stopSelf()
+        latestStartId = startId
+        // A null intent means the system recreated the service: never start recording from it.
+        if (intent == null) {
+            if (!isBusy) stopSelf(startId)
             return START_NOT_STICKY
         }
 
-        when (action) {
-            ACTION_START_AUDIO -> {
+        when (intent.action ?: ACTION_START_AUDIO) {
+            ACTION_START_AUDIO -> handleStart()
+            // Stop requests arrive through startService(), so there is nothing to promote.
+            ACTION_STOP_AUDIO -> {
                 if (mediaRecorder != null) {
-                    Log.i(TAG, "START ignored: audio recording already active")
-                } else {
-                    isStopping = false
-                    startAudioRecording()
+                    stopAudioRecording()
+                } else if (startJob?.isActive == true) {
+                    startJob?.cancel()
+                    releaseWakeLock()
+                    finishService()
+                } else if (!foregroundStarted) {
+                    stopSelf(startId)
                 }
             }
-            ACTION_STOP_AUDIO -> {
-                stopAudioRecording()
-            }
         }
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
-    private fun ensureForeground(): Boolean {
-        if (foregroundStarted) return true
-        if (!PermissionManager.hasAudioPermission(this)) {
-            Log.w(TAG, "RECORD_AUDIO permission missing; cannot run audio service")
-            return false
+    private fun handleStart() {
+        if (WipeGuard.isWiping(this)) {
+            Log.w(TAG, "Audio capture refused: vault wipe in progress")
+            answerForegroundRequest()
+            if (mediaRecorder != null) {
+                stopAudioRecording()
+            } else {
+                startJob?.cancel()
+                releaseWakeLock()
+                finishService()
+            }
+            return
         }
+        if (isBusy) {
+            promoteToForeground() // every startForegroundService() call must be answered
+            Log.i(TAG, "START ignored: audio recording already active")
+            return
+        }
+        if (!PermissionManager.hasAudioPermission(this)) {
+            failStart("Microphone permission is required to record audio.")
+            return
+        }
+        if (!promoteToForeground()) {
+            failStart("Android blocked foreground audio recording.")
+            return
+        }
+
+        sessionGeneration++
+        acquireWakeLock()
+        startJob = serviceScope.launch {
+            startAudioRecording(preferencesRepository.settingsOrDefault())
+        }
+    }
+
+    private fun promoteToForeground(): Boolean {
         return try {
             startForeground(
                 NOTIFICATION_ID,
@@ -95,16 +143,36 @@ class EmergencyAudioService : Service() {
             )
             foregroundStarted = true
             true
-        } catch (e: Exception) {
+        } catch (e: RuntimeException) {
             Log.e(TAG, "Failed to start foreground audio service", e)
-            false
+            foregroundStarted
         }
     }
 
-    private fun startAudioRecording() {
-        // Acquire WakeLock (release any previous one first)
-        try { wakeLock?.let { if (it.isHeld) it.release() } } catch (_: Exception) {}
-        wakeLock = null
+    private fun answerForegroundRequest() {
+        if (foregroundStarted) {
+            promoteToForeground()
+            return
+        }
+        val notification = buildNotification(stealthNotifications, "00:00")
+        if (satisfyForegroundContract(NOTIFICATION_ID, notification)) foregroundStarted = true
+    }
+
+    private fun reportFailure(message: String) {
+        EmergencyAudioRecordingController.onStartFailed(message)
+        CaptureAlerts.notifyCaptureFailed(this, TriggerTarget.AUDIO, message)
+    }
+
+    private fun failStart(message: String) {
+        if (!foregroundStarted) answerForegroundRequest()
+        reportFailure(message)
+        EmergencyAudioRecordingController.updateRecordingState(false)
+        releaseWakeLock()
+        finishService()
+    }
+
+    private fun acquireWakeLock() {
+        releaseWakeLock()
         try {
             val pm = getSystemService(POWER_SERVICE) as PowerManager
             wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "SilentGuard:AudioWakeLock").apply {
@@ -114,28 +182,33 @@ class EmergencyAudioService : Service() {
         } catch (e: Exception) {
             Log.w(TAG, "WakeLock acquisition failed", e)
         }
+    }
 
-        // Prepare target file and MediaRecorder
+    private fun releaseWakeLock() {
+        try { wakeLock?.let { if (it.isHeld) it.release() } } catch (_: Exception) {}
+        wakeLock = null
+    }
+
+    private fun startAudioRecording(settings: UserSettings) {
+        stealthNotifications = settings.stealthNotificationMode
         var recorder: MediaRecorder? = null
         try {
             val target = storageRepository.createEmergencyAudioFile()
             currentAudioFile = target
 
-            val created = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                MediaRecorder(this)
-            } else {
-                @Suppress("DEPRECATION")
-                MediaRecorder()
-            }
+            val created = MediaRecorder(this)
             recorder = created
 
             created.apply {
                 setAudioSource(MediaRecorder.AudioSource.MIC)
                 setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
                 setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-                setAudioEncodingBitRate(128000)
+                setAudioEncodingBitRate(settings.audioBitrate.value)
                 setAudioSamplingRate(44100)
                 setOutputFile(target.absolutePath)
+                setOnErrorListener { _, what, _ ->
+                    stopAudioRecording("Audio recording stopped: recorder error $what.")
+                }
                 prepare()
                 start()
             }
@@ -143,23 +216,11 @@ class EmergencyAudioService : Service() {
             startTimeMs = android.os.SystemClock.elapsedRealtime()
 
             EmergencyAudioRecordingController.updateRecordingState(true)
-
-            // Start duration ticker
-            tickerJob?.cancel()
-            tickerJob = serviceScope.launch {
-                stealthNotifications = preferencesRepository.userSettingsFlow.first().stealthNotificationMode
-                while (isActive) {
-                    val elapsedSec = (android.os.SystemClock.elapsedRealtime() - startTimeMs) / 1000L
-                    EmergencyAudioRecordingController.updateDuration(elapsedSec)
-                    val mins = elapsedSec / 60
-                    val secs = elapsedSec % 60
-                    val formatted = String.format(java.util.Locale.US, "%02d:%02d", mins, secs)
-                    notificationManager.notify(NOTIFICATION_ID, buildNotification(stealthNotifications, formatted))
-                    delay(1000L)
-                }
-            }
-
+            CaptureAlerts.clearCaptureFailed(this, TriggerTarget.AUDIO)
+            startTicker()
             Log.i(TAG, "Emergency Audio Recording started successfully")
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e(TAG, "Failed to start MediaRecorder", e)
             // Release the local recorder so the microphone is not left held.
@@ -167,50 +228,66 @@ class EmergencyAudioService : Service() {
             mediaRecorder = null
             try { currentAudioFile?.delete() } catch (_: Exception) {}
             currentAudioFile = null
-            stopAudioRecording()
+            failStart("Audio recording could not start: ${e.localizedMessage ?: "Unknown error"}")
         }
     }
 
-    private fun stopAudioRecording() {
-        if (isStopping) return
-        isStopping = true
+    private fun startTicker() {
+        tickerJob?.cancel()
+        tickerJob = serviceScope.launch {
+            while (isActive) {
+                val elapsedSec = (android.os.SystemClock.elapsedRealtime() - startTimeMs) / 1000L
+                EmergencyAudioRecordingController.updateDuration(elapsedSec)
+                val formatted = String.format(java.util.Locale.US, "%02d:%02d", elapsedSec / 60, elapsedSec % 60)
+                try {
+                    notificationManager.notify(NOTIFICATION_ID, buildNotification(stealthNotifications, formatted))
+                } catch (e: RuntimeException) {
+                    Log.w(TAG, "Could not update audio notification", e)
+                }
+                delay(1000L)
+            }
+        }
+    }
+
+    /** [failure] is set when the recording ends for any reason other than a requested stop. */
+    private fun stopAudioRecording(failure: String? = null) {
+        val recorder = mediaRecorder ?: return
+        mediaRecorder = null
         tickerJob?.cancel()
         tickerJob = null
 
-        val recorder = mediaRecorder
-        mediaRecorder = null
         var stoppedCleanly = false
-        if (recorder != null) {
-            try {
-                recorder.stop()
-                stoppedCleanly = true
-            } catch (e: Exception) {
-                Log.w(TAG, "Exception while stopping MediaRecorder", e)
-            } finally {
-                try { recorder.release() } catch (_: Exception) {}
-            }
+        try {
+            recorder.stop()
+            stoppedCleanly = true
+        } catch (e: Exception) {
+            Log.w(TAG, "Exception while stopping MediaRecorder", e)
+        } finally {
+            try { recorder.release() } catch (_: Exception) {}
         }
 
         val file = currentAudioFile
         currentAudioFile = null
-        val hasData = stoppedCleanly && file != null && file.exists() && file.length() > 0
+        // After a recorder error the file may still be partly readable, so it is kept.
+        val hasData = (stoppedCleanly || failure != null) && file != null && file.exists() && file.length() > 0
 
-        try { wakeLock?.let { if (it.isHeld) it.release() } } catch (_: Exception) {}
-        wakeLock = null
-
+        releaseWakeLock()
         EmergencyAudioRecordingController.updateRecordingState(false)
 
+        val elapsedMs = android.os.SystemClock.elapsedRealtime() - startTimeMs
+        if (failure != null) {
+            reportFailure(failure)
+        } else if (!hasData && elapsedMs > 2000L) {
+            reportFailure("The audio recording could not be saved.")
+        }
+
         if (hasData && file != null) {
+            val generation = sessionGeneration
             sealScope.launch {
-                val finalFile = try {
-                    storageRepository.sealMediaFile(file)
-                } catch (e: Exception) {
-                    Log.w(TAG, "Failed to seal emergency audio for the vault", e)
-                    file
-                }
+                val finalFile = sealQuietly(file)
                 withContext(Dispatchers.Main) {
-                    EmergencyAudioRecordingController.onAudioSaved(finalFile)
-                    finishService()
+                    if (finalFile.exists()) EmergencyAudioRecordingController.onAudioSaved(finalFile)
+                    if (generation == sessionGeneration && !isBusy) finishService()
                 }
             }
         } else {
@@ -219,15 +296,32 @@ class EmergencyAudioService : Service() {
         }
     }
 
+    private fun sealQuietly(file: File): File {
+        if (WipeGuard.isWiping(this)) {
+            file.delete()
+            return file
+        }
+        return try {
+            storageRepository.sealMediaFile(file)
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to seal emergency audio for the vault", e)
+            file
+        }
+    }
+
     private fun finishService() {
         try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Exception) {}
-        stopSelf()
+        foregroundStarted = false
+        // Keeps the service alive when a newer command is still waiting to be delivered.
+        stopSelfResult(latestStartId)
     }
 
     override fun onDestroy() {
-        stopAudioRecording()
+        if (mediaRecorder != null) {
+            stopAudioRecording("Audio recording was stopped by the system.")
+        }
         serviceScope.cancel()
-        foregroundStarted = false
+        releaseWakeLock()
         super.onDestroy()
     }
 

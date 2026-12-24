@@ -2,12 +2,18 @@ package com.example.service
 
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
+import android.os.SystemClock
 import android.util.Log
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
 import com.example.data.datastore.PreferencesRepository
 import com.example.trigger.HardwareKeyStep
 import com.example.trigger.HardwareTriggerController
+import com.example.trigger.ProtectionStatus
+import com.example.trigger.TriggerServiceStarter
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 /**
  * The single, reliable source of hardware volume key presses while the app is in the
@@ -29,6 +35,7 @@ class VolumeKeyAccessibilityService : AccessibilityService() {
         } catch (e: RuntimeException) {
             Log.w(TAG, "Could not configure trigger detectors", e)
         }
+        keyScope.launch { ProtectionStatus.refresh(applicationContext) }
         Log.i(TAG, "Volume key accessibility service connected")
     }
 
@@ -48,16 +55,22 @@ class VolumeKeyAccessibilityService : AccessibilityService() {
         val repo = preferencesRepository ?: PreferencesRepository(applicationContext).also {
             preferencesRepository = it
         }
-        try {
-            if (repo.isHardwareTriggerEnabledFast()) {
-                HardwareTriggerController.onHardwareKeyPressed(
-                    context = applicationContext,
-                    step = step,
-                    preferencesRepository = repo
-                )
+        // Event time on the detector's clock, so processing off this thread keeps tap spacing.
+        val stepTimeMs = SystemClock.elapsedRealtime() - (SystemClock.uptimeMillis() - event.eventTime)
+        val appContext = applicationContext
+        keyScope.launch {
+            try {
+                if (repo.isHardwareTriggerEnabledFast()) {
+                    HardwareTriggerController.onHardwareKeyPressed(
+                        context = appContext,
+                        step = step,
+                        preferencesRepository = repo,
+                        currentTimeMs = stepTimeMs
+                    )
+                }
+            } catch (e: RuntimeException) {
+                Log.e(TAG, "Failed processing volume key step", e)
             }
-        } catch (e: RuntimeException) {
-            Log.e(TAG, "Failed processing volume key step", e)
         }
         // Never consume: volume keys must keep working normally.
         return false
@@ -73,6 +86,8 @@ class VolumeKeyAccessibilityService : AccessibilityService() {
 
     override fun onUnbind(intent: Intent?): Boolean {
         HardwareTriggerController.setAccessibilityActive(false)
+        val appContext = applicationContext
+        keyScope.launch { ProtectionStatus.updateStatusNotification(appContext) }
         return super.onUnbind(intent)
     }
 
@@ -84,5 +99,10 @@ class VolumeKeyAccessibilityService : AccessibilityService() {
     companion object {
         private const val TAG = "VolumeKeyA11yService"
         private const val MAX_TAP_DURATION_MS = 400L
+
+        /** Serial: key steps are processed one at a time, in arrival order, off the main thread. */
+        private val keyScope = CoroutineScope(
+            TriggerServiceStarter.scope.coroutineContext + Dispatchers.IO.limitedParallelism(1)
+        )
     }
 }

@@ -55,7 +55,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -63,6 +63,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -97,12 +98,13 @@ fun VaultScreen(
     val theme = LocalCustomTheme.current
     val dims = LocalAppDimensions.current
 
-    val recordings by viewModel.recordings.collectAsState()
-    val storageStatus by viewModel.storageStatus.collectAsState()
-    val isLoading by viewModel.isLoading.collectAsState()
-    val isMultiSelectMode by viewModel.isMultiSelectMode.collectAsState()
-    val selectedIds by viewModel.selectedIds.collectAsState()
-    val playingAudioId by viewModel.playingAudioId.collectAsState()
+    val recordings by viewModel.recordings.collectAsStateWithLifecycle()
+    val storageStatus by viewModel.storageStatus.collectAsStateWithLifecycle()
+    val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
+    val isMultiSelectMode by viewModel.isMultiSelectMode.collectAsStateWithLifecycle()
+    val selectedIdsState = viewModel.selectedIds.collectAsStateWithLifecycle()
+    val selectedIds by selectedIdsState
+    val playingAudioIdState = viewModel.playingAudioId.collectAsStateWithLifecycle()
 
     var recordingToDelete by remember { mutableStateOf<RecordingSegment?>(null) }
     var showBatchDeleteConfirm by remember { mutableStateOf(false) }
@@ -224,7 +226,7 @@ fun VaultScreen(
         }
 
         // Filter Tabs
-        val filter by viewModel.filter.collectAsState()
+        val filter by viewModel.filter.collectAsStateWithLifecycle()
         androidx.compose.material3.ScrollableTabRow(
             selectedTabIndex = VaultFilter.entries.indexOf(filter),
             containerColor = theme.surface,
@@ -281,7 +283,7 @@ fun VaultScreen(
                 }
             }
         } else {
-            val filteredRecordings by viewModel.filteredRecordings.collectAsState()
+            val filteredRecordings by viewModel.filteredRecordings.collectAsStateWithLifecycle()
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
@@ -290,11 +292,14 @@ fun VaultScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(filteredRecordings, key = { it.id }) { item ->
+                    // Derived per row, so a row recomposes only when its own flags change.
+                    val isSelected by remember(item.id) { derivedStateOf { item.id in selectedIdsState.value } }
+                    val isPlayingAudio by remember(item.id) { derivedStateOf { playingAudioIdState.value == item.id } }
                     RecordingItemCard(
                         recording = item,
                         isMultiSelectMode = isMultiSelectMode,
-                        isSelected = selectedIds.contains(item.id),
-                        isPlayingAudio = playingAudioId == item.id,
+                        isSelected = isSelected,
+                        isPlayingAudio = isPlayingAudio,
                         onToggleSelect = { viewModel.toggleItemSelection(item.id) },
                         onLongPress = {
                             if (!isMultiSelectMode) {

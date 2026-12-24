@@ -2,11 +2,6 @@ package com.example.trigger
 
 import android.os.SystemClock
 
-enum class VolumeKeyDirection {
-    UP,
-    DOWN
-}
-
 sealed interface SequenceResult {
     data class Progress(val currentClicks: Int, val targetClicks: Int) : SequenceResult
     data object Triggered : SequenceResult
@@ -15,20 +10,22 @@ sealed interface SequenceResult {
 }
 
 /**
- * Strict 3-Key Whitelist Tap Sequence Detector.
+ * Whitelisted volume-key tap sequence detector.
  *
  * Rules:
  * - Single key presses (volume adjustment) pass through uninterrupted.
- * - Tap duration (<400ms) on ACTION_UP. If held longer, buffer clears.
- * - Inter-tap gap max 700ms, total sequence time max 1500ms.
- * - Only evaluates when buffer length == 3.
- * - Validates strictly against whitelist (UP-DOWN-UP, DOWN-UP-DOWN, UP-UP-DOWN, DOWN-DOWN-UP).
+ * - Gaps longer than [interTapTimeoutMs] or sequences longer than [sequenceWindowTimeoutMs]
+ *   start over.
+ * - Only evaluates once the buffer holds as many taps as the configured sequence.
+ * - Validates strictly against the whitelist (UP-DOWN-UP, DOWN-UP-DOWN, UP-UP-DOWN, DOWN-DOWN-UP).
+ *
+ * Configuration fields are written from settings collectors and read on the key thread.
  */
 class HardwareButtonSequenceDetector(
-    var sequenceType: HardwareSequenceType = HardwareSequenceType.DOWN_UP_DOWN,
-    var interTapTimeoutMs: Long = 700L,
-    var sequenceWindowTimeoutMs: Long = 1500L,
-    var cooldownMs: Long = 2000L
+    @Volatile var sequenceType: HardwareSequenceType = HardwareSequenceType.DOWN_UP_DOWN,
+    @Volatile var interTapTimeoutMs: Long = 700L,
+    @Volatile var sequenceWindowTimeoutMs: Long = 1500L,
+    @Volatile var cooldownMs: Long = 2000L
 ) {
     constructor(
         sequenceType: HardwareSequenceType,
@@ -45,7 +42,7 @@ class HardwareButtonSequenceDetector(
         get() = sequenceWindowTimeoutMs
         set(value) { sequenceWindowTimeoutMs = value }
 
-    val requiredClicks: Int get() = 3
+    val requiredClicks: Int get() = sequenceType.steps.size
 
     private data class KeyClick(
         val step: HardwareKeyStep,
@@ -74,7 +71,9 @@ class HardwareButtonSequenceDetector(
             return SequenceResult.InCooldown
         }
 
-        // 2. Inter-tap interval check (> 700ms -> reset buffer)
+        val required = requiredClicks
+
+        // 2. Inter-tap interval check
         if (clickBuffer.isNotEmpty()) {
             val lastTapTime = clickBuffer.last().timestampMs
             if (currentTimeMs - lastTapTime > interTapTimeoutMs) {
@@ -82,7 +81,7 @@ class HardwareButtonSequenceDetector(
             }
         }
 
-        // 3. Total sequence elapsed time check (> 1500ms -> purge expired)
+        // 3. Total sequence elapsed time check
         if (clickBuffer.isNotEmpty()) {
             val firstTapTime = clickBuffer.first().timestampMs
             if (currentTimeMs - firstTapTime > sequenceWindowTimeoutMs) {
@@ -93,8 +92,8 @@ class HardwareButtonSequenceDetector(
         // 4. Append tap
         clickBuffer.add(KeyClick(step, currentTimeMs))
 
-        // 5. Evaluate ONLY when buffer length reaches EXACTLY 3
-        if (clickBuffer.size == 3) {
+        // 5. Evaluate only when the buffer holds exactly one full sequence
+        if (clickBuffer.size == required) {
             val steps = clickBuffer.map { it.step }
             val firstTime = clickBuffer.first().timestampMs
             val lastTime = clickBuffer.last().timestampMs
@@ -110,16 +109,16 @@ class HardwareButtonSequenceDetector(
             } else {
                 // Not a match for configured sequence or not whitelisted -> slide window
                 clickBuffer.removeAt(0)
-                return SequenceResult.Progress(clickBuffer.size, 3)
+                return SequenceResult.Progress(clickBuffer.size, required)
             }
-        } else if (clickBuffer.size > 3) {
+        } else if (clickBuffer.size > required) {
             // Buffer safety reset
             clickBuffer.clear()
-            return SequenceResult.Progress(0, 3)
+            return SequenceResult.Progress(0, required)
         }
 
-        // Buffer length 1 or 2: do not trigger
-        return SequenceResult.Progress(clickBuffer.size, 3)
+        // Partial sequence: do not trigger
+        return SequenceResult.Progress(clickBuffer.size, required)
     }
 
     @Synchronized

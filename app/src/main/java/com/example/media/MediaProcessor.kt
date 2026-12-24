@@ -53,6 +53,38 @@ data class PhotoEditOptions(
 object MediaProcessor {
     private const val TAG = "MediaProcessor"
     private const val DEFAULT_BUFFER_SIZE = 1024 * 1024 // 1 MB
+    private const val MAX_EDIT_DIMENSION = 5000
+
+    /** Maps [MediaExtractor] sample flags to [MediaCodec] buffer flags; the bit values differ. */
+    private fun Int.toBufferFlags(): Int {
+        var flags = 0
+        if (this and MediaExtractor.SAMPLE_FLAG_SYNC != 0) {
+            flags = flags or MediaCodec.BUFFER_FLAG_KEY_FRAME
+        }
+        if (this and MediaExtractor.SAMPLE_FLAG_PARTIAL_FRAME != 0) {
+            flags = flags or MediaCodec.BUFFER_FLAG_PARTIAL_FRAME
+        }
+        return flags
+    }
+
+    /**
+     * Decodes [file], subsampled so that its longest side is at most [maxDimension] pixels.
+     * Returns null if the file cannot be decoded. Blocking.
+     */
+    fun decodeSampledBitmap(file: File, maxDimension: Int): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        val longest = maxOf(bounds.outWidth, bounds.outHeight)
+        if (longest <= 0) return null
+        var sample = 1
+        while (longest / sample > maxDimension) sample *= 2
+        return try {
+            BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply { inSampleSize = sample })
+        } catch (e: OutOfMemoryError) {
+            Log.w(TAG, "Not enough memory to decode image", e)
+            null
+        }
+    }
 
     /**
      * Losslessly trims an MP4 video file between [startMs] and [endMs] using MediaExtractor and MediaMuxer.
@@ -67,7 +99,7 @@ object MediaProcessor {
         muteAudio: Boolean = false
     ): Boolean = withContext(Dispatchers.IO) {
         if (!sourceFile.exists() || sourceFile.length() == 0L) {
-            Log.e(TAG, "Source file does not exist or is empty: ${sourceFile.absolutePath}")
+            Log.e(TAG, "Source file does not exist or is empty")
             return@withContext false
         }
 
@@ -94,7 +126,7 @@ object MediaProcessor {
             }
 
             if (videoTrackIndex == -1) {
-                Log.e(TAG, "No video track found in ${sourceFile.name}")
+                Log.e(TAG, "No video track found")
                 return@withContext false
             }
 
@@ -151,11 +183,10 @@ object MediaProcessor {
                         firstVideoSampleTimeUs = sampleTime
                     }
 
-                    val flags = extractor.sampleFlags
                     bufferInfo.offset = 0
                     bufferInfo.size = sampleSize
                     bufferInfo.presentationTimeUs = (sampleTime - firstVideoSampleTimeUs).coerceAtLeast(0L)
-                    bufferInfo.flags = flags
+                    bufferInfo.flags = extractor.sampleFlags.toBufferFlags()
 
                     muxer.writeSampleData(muxerVideoTrack, buffer, bufferInfo)
                 }
@@ -184,11 +215,10 @@ object MediaProcessor {
                             firstAudioSampleTimeUs = sampleTime
                         }
 
-                        val flags = extractor.sampleFlags
                         bufferInfo.offset = 0
                         bufferInfo.size = sampleSize
                         bufferInfo.presentationTimeUs = (sampleTime - firstAudioSampleTimeUs).coerceAtLeast(0L)
-                        bufferInfo.flags = flags
+                        bufferInfo.flags = extractor.sampleFlags.toBufferFlags()
 
                         val muxerAudioTrack = muxerTrackMap[audioTrackIndex] ?: continue
                         muxer.writeSampleData(muxerAudioTrack, buffer, bufferInfo)
@@ -232,7 +262,7 @@ object MediaProcessor {
         endMs: Long
     ): Boolean = withContext(Dispatchers.IO) {
         if (!sourceFile.exists() || sourceFile.length() == 0L) {
-            Log.e(TAG, "Source audio file does not exist: ${sourceFile.absolutePath}")
+            Log.e(TAG, "Source audio file does not exist")
             return@withContext false
         }
 
@@ -255,7 +285,7 @@ object MediaProcessor {
             }
 
             if (audioTrackIndex == -1) {
-                Log.e(TAG, "No audio track found in ${sourceFile.name}")
+                Log.e(TAG, "No audio track found")
                 return@withContext false
             }
 
@@ -290,7 +320,7 @@ object MediaProcessor {
                     bufferInfo.offset = 0
                     bufferInfo.size = sampleSize
                     bufferInfo.presentationTimeUs = (sampleTime - firstSampleTimeUs).coerceAtLeast(0L)
-                    bufferInfo.flags = extractor.sampleFlags
+                    bufferInfo.flags = extractor.sampleFlags.toBufferFlags()
 
                     muxer.writeSampleData(muxerAudioTrack, buffer, bufferInfo)
                 }
@@ -332,7 +362,7 @@ object MediaProcessor {
         if (!sourceFile.exists()) return@withContext false
 
         try {
-            var bitmap = BitmapFactory.decodeFile(sourceFile.absolutePath) ?: return@withContext false
+            var bitmap = decodeSampledBitmap(sourceFile, MAX_EDIT_DIMENSION) ?: return@withContext false
 
             // 0. Bake the EXIF orientation into the pixels so edits are not applied to a sideways image
             val exifMatrix = readExifMatrix(sourceFile)
@@ -528,6 +558,10 @@ object MediaProcessor {
             bitmap.recycle()
             filteredBitmap.recycle()
             true
+        } catch (e: OutOfMemoryError) {
+            Log.e(TAG, "Not enough memory to edit photo", e)
+            outputFile.delete()
+            false
         } catch (e: Exception) {
             Log.e(TAG, "Error editing photo", e)
             if (outputFile.exists()) {

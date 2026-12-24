@@ -1,10 +1,13 @@
 package com.example.data.datastore
 
 import android.content.Context
+import android.util.Log
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
@@ -14,9 +17,18 @@ import com.example.camera.AudioBitrate
 import com.example.camera.AudioFormat
 import com.example.camera.PhotoQualityOption
 import com.example.camera.VideoQualityOption
+import com.example.security.AppSecurityManager
+import com.example.security.SecurityState
 import com.example.trigger.HardwareSequenceType
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import java.io.IOException
 
 val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "silent_guard_prefs")
 
@@ -69,7 +81,8 @@ data class UserSettings(
     val audioFormat: AudioFormat = AudioFormat.AAC,
     val audioBitrate: AudioBitrate = AudioBitrate.B128,
 
-    // App Security & Lock Settings
+    // App Security & Lock Settings. Derived from AppSecurityManager (the only store for them).
+    // The *PinCodeHash fields are presence markers: non-empty when that PIN exists, never hash material.
     val appLockEnabled: Boolean = false,
     val pinCodeHash: String = "",
     val biometricUnlockEnabled: Boolean = false,
@@ -100,6 +113,18 @@ data class UserSettings(
     val decoyPinCodeHash: String = "",
     val panicPinCodeHash: String = "",
     val deadManTimerMinutes: Int = 0
+) {
+    val hasRealPin: Boolean get() = pinCodeHash.isNotEmpty()
+}
+
+/** Old security values found in DataStore, read once for migration. */
+data class LegacySecurityValues(
+    val realHash: String?,
+    val decoyHash: String?,
+    val panicHash: String?,
+    val appLockEnabled: Boolean,
+    val lockVaultOnly: Boolean,
+    val biometricEnabled: Boolean
 )
 
 class PreferencesRepository(val context: Context) {
@@ -143,7 +168,7 @@ class PreferencesRepository(val context: Context) {
         val AUDIO_FORMAT = stringPreferencesKey("audio_format")
         val AUDIO_BITRATE = stringPreferencesKey("audio_bitrate")
 
-        // App Lock Keys
+        // Old app lock keys: only read for migration (security state lives in AppSecurityManager).
         val APP_LOCK_ENABLED = booleanPreferencesKey("app_lock_enabled")
         val PIN_CODE_HASH = stringPreferencesKey("pin_code_hash")
         val BIOMETRIC_UNLOCK_ENABLED = booleanPreferencesKey("biometric_unlock_enabled")
@@ -163,143 +188,130 @@ class PreferencesRepository(val context: Context) {
         val DEAD_MAN_TIMER_MINUTES = intPreferencesKey("dead_man_timer_minutes")
     }
 
-    val userSettingsFlow: Flow<UserSettings> = context.dataStore.data.map { preferences ->
-        UserSettings(
-            segmentDurationSec = preferences[Keys.SEGMENT_DURATION] ?: 0,
-            recordAudio = preferences[Keys.RECORD_AUDIO] ?: true,
-            storageLimitMb = preferences[Keys.STORAGE_LIMIT_MB] ?: 2048L,
-            cleanupPolicy = try {
-                CleanupPolicy.valueOf(preferences[Keys.CLEANUP_POLICY] ?: CleanupPolicy.AUTO_DELETE_OLDEST.name)
-            } catch (_: Exception) {
-                CleanupPolicy.AUTO_DELETE_OLDEST
-            },
-            preferredLens = preferences[Keys.PREFERRED_LENS] ?: "BACK",
-            activeLauncherAlias = preferences[Keys.ACTIVE_ALIAS] ?: "DEFAULT",
-            doublePressIntervalMs = preferences[Keys.DOUBLE_PRESS_INTERVAL] ?: 500L,
-            customMaskName = preferences[Keys.CUSTOM_MASK_NAME] ?: "",
-            themeMode = try {
-                AppThemeMode.valueOf(preferences[Keys.THEME_MODE] ?: AppThemeMode.SYSTEM.name)
-            } catch (_: Exception) {
-                AppThemeMode.SYSTEM
-            },
-            accentTheme = try {
-                AppAccentTheme.valueOf(preferences[Keys.ACCENT_THEME] ?: AppAccentTheme.CYAN.name)
-            } catch (_: Exception) {
-                AppAccentTheme.CYAN
-            },
-            hardwareTriggerServiceEnabled = preferences[Keys.HARDWARE_TRIGGER_SERVICE_ENABLED] ?: false,
-            hardwareSequenceType = try {
-                HardwareSequenceType.valueOf(preferences[Keys.HARDWARE_SEQUENCE_TYPE] ?: HardwareSequenceType.DOWN_UP_DOWN.name)
-            } catch (_: Exception) {
-                HardwareSequenceType.DOWN_UP_DOWN
-            },
-            hardwareSequenceClicks = preferences[Keys.HARDWARE_SEQUENCE_CLICKS] ?: 3,
-            hardwareSequenceTimeoutMs = preferences[Keys.HARDWARE_SEQUENCE_TIMEOUT] ?: 1000L,
-            discreetVibrationEnabled = preferences[Keys.DISCREET_VIBRATION_ENABLED] ?: true,
-            startAtBootEnabled = preferences[Keys.START_AT_BOOT_ENABLED] ?: true,
-            stealthNotificationMode = preferences[Keys.STEALTH_NOTIF_MODE] ?: false,
-            videoQuality = try {
-                VideoQualityOption.valueOf(preferences[Keys.VIDEO_QUALITY] ?: VideoQualityOption.HD_720P.name)
-            } catch (_: Exception) {
-                VideoQualityOption.HD_720P
-            },
-            videoFps = preferences[Keys.VIDEO_FPS] ?: 30,
-            photoQuality = try {
-                PhotoQualityOption.valueOf(preferences[Keys.PHOTO_QUALITY] ?: PhotoQualityOption.MAX.name)
-            } catch (_: Exception) {
-                PhotoQualityOption.MAX
-            },
-            jpegQuality = preferences[Keys.JPEG_QUALITY] ?: 90,
-            audioFormat = try {
-                AudioFormat.valueOf(preferences[Keys.AUDIO_FORMAT] ?: AudioFormat.AAC.name)
-            } catch (_: Exception) {
-                AudioFormat.AAC
-            },
-            audioBitrate = try {
-                AudioBitrate.valueOf(preferences[Keys.AUDIO_BITRATE] ?: AudioBitrate.B128.name)
-            } catch (_: Exception) {
-                AudioBitrate.B128
-            },
-            appLockEnabled = preferences[Keys.APP_LOCK_ENABLED] ?: false,
-            pinCodeHash = (preferences[Keys.PIN_CODE_HASH] ?: "").ifBlank {
-                try {
-                    context.getSharedPreferences("security_fast_cache", Context.MODE_PRIVATE).getString("pin_code_hash", "") ?: ""
-                } catch (_: Exception) { "" }
-            },
-            biometricUnlockEnabled = preferences[Keys.BIOMETRIC_UNLOCK_ENABLED] ?: false,
-            lockVaultOnly = preferences[Keys.LOCK_VAULT_ONLY] ?: false,
-            customIconPath = preferences[Keys.CUSTOM_ICON_PATH] ?: "",
-            emergencyPhotosEnabled = preferences[Keys.EMERGENCY_PHOTOS_ENABLED] ?: false,
-            photoSequenceType = try {
-                HardwareSequenceType.valueOf(preferences[Keys.PHOTO_SEQUENCE_TYPE] ?: HardwareSequenceType.UP_DOWN_UP.name)
-            } catch (_: Exception) {
-                HardwareSequenceType.UP_DOWN_UP
-            },
-            photoSequenceClicks = preferences[Keys.PHOTO_SEQUENCE_CLICKS] ?: 3,
-            photoSequenceTimeoutMs = preferences[Keys.PHOTO_SEQUENCE_TIMEOUT] ?: 1000L,
-            emergencyAudioEnabled = preferences[Keys.EMERGENCY_AUDIO_ENABLED] ?: true,
-            audioSequenceType = try {
-                HardwareSequenceType.valueOf(preferences[Keys.AUDIO_SEQUENCE_TYPE] ?: HardwareSequenceType.UP_UP_DOWN.name)
-            } catch (_: Exception) {
-                HardwareSequenceType.UP_UP_DOWN
-            },
-            shakeTriggerEnabled = preferences[Keys.SHAKE_TRIGGER_ENABLED] ?: false,
-            shakeSensitivityGForce = preferences[Keys.SHAKE_SENSITIVITY] ?: 2.7f,
-            fakeCrashOnWrongPin = preferences[Keys.FAKE_CRASH_ON_WRONG_PIN] ?: true,
-            calculatorDisguiseEnabled = preferences[Keys.CALCULATOR_DISGUISE_ENABLED] ?: false,
-            decoyPinCodeHash = preferences[Keys.DECOY_PIN_CODE_HASH] ?: "",
-            panicPinCodeHash = preferences[Keys.PANIC_PIN_CODE_HASH] ?: "",
-            deadManTimerMinutes = preferences[Keys.DEAD_MAN_TIMER_MINUTES] ?: 0
-        )
+    private companion object {
+        const val TAG = "PreferencesRepository"
+        const val MIN_SEQUENCE_TIMEOUT_MS = 300L
+        const val MAX_SEQUENCE_TIMEOUT_MS = 5_000L
+        const val DEFAULT_SEQUENCE_TIMEOUT_MS = 1000L
     }
 
-    suspend fun setThemeMode(mode: AppThemeMode) {
-        context.dataStore.edit { it[Keys.THEME_MODE] = mode.name }
+    /** DataStore contents; a corrupt or unreadable file yields defaults instead of crashing callers. */
+    private val preferencesFlow: Flow<Preferences> = context.dataStore.data.catch { e ->
+        if (e is IOException) {
+            Log.e(TAG, "Settings unreadable, using defaults")
+            emit(emptyPreferences())
+        } else {
+            throw e
+        }
     }
 
-    suspend fun setAccentTheme(accent: AppAccentTheme) {
-        context.dataStore.edit { it[Keys.ACCENT_THEME] = accent.name }
+    private val securityFlow: Flow<SecurityState> = flow {
+        AppSecurityManager.ensureLoaded(context)
+        emitAll(AppSecurityManager.securityState)
+    }.flowOn(Dispatchers.IO)
+
+    val userSettingsFlow: Flow<UserSettings> = combine(preferencesFlow, securityFlow) { preferences, security ->
+        toUserSettings(preferences, security)
     }
 
-    suspend fun setCustomMaskName(name: String) {
-        context.dataStore.edit { it[Keys.CUSTOM_MASK_NAME] = name }
+    private inline fun <reified E : Enum<E>> enumOrDefault(preferences: Preferences, key: Preferences.Key<String>, default: E): E {
+        val raw = preferences[key] ?: return default
+        return enumValues<E>().firstOrNull { it.name == raw } ?: run {
+            Log.w(TAG, "Invalid value for ${key.name}; using ${default.name}")
+            default
+        }
     }
 
-    suspend fun setSegmentDuration(seconds: Int) {
-        context.dataStore.edit { it[Keys.SEGMENT_DURATION] = seconds }
+    private fun sequenceTimeout(raw: Long?): Long =
+        (raw ?: DEFAULT_SEQUENCE_TIMEOUT_MS).coerceIn(MIN_SEQUENCE_TIMEOUT_MS, MAX_SEQUENCE_TIMEOUT_MS)
+
+    private fun marker(present: Boolean): String = if (present) AppSecurityManager.PIN_PRESENT_MARKER else ""
+
+    private fun toUserSettings(preferences: Preferences, security: SecurityState): UserSettings = UserSettings(
+        segmentDurationSec = preferences[Keys.SEGMENT_DURATION] ?: 0,
+        recordAudio = preferences[Keys.RECORD_AUDIO] ?: true,
+        storageLimitMb = preferences[Keys.STORAGE_LIMIT_MB] ?: 2048L,
+        // STOP_RECORDING is the safe fallback: an unreadable policy must never start deleting evidence.
+        cleanupPolicy = if (preferences[Keys.CLEANUP_POLICY] == null) {
+            CleanupPolicy.AUTO_DELETE_OLDEST
+        } else {
+            enumOrDefault(preferences, Keys.CLEANUP_POLICY, CleanupPolicy.STOP_RECORDING)
+        },
+        preferredLens = preferences[Keys.PREFERRED_LENS] ?: "BACK",
+        activeLauncherAlias = preferences[Keys.ACTIVE_ALIAS] ?: "DEFAULT",
+        doublePressIntervalMs = preferences[Keys.DOUBLE_PRESS_INTERVAL] ?: 500L,
+        customMaskName = preferences[Keys.CUSTOM_MASK_NAME] ?: "",
+        themeMode = enumOrDefault(preferences, Keys.THEME_MODE, AppThemeMode.SYSTEM),
+        accentTheme = enumOrDefault(preferences, Keys.ACCENT_THEME, AppAccentTheme.CYAN),
+        hardwareTriggerServiceEnabled = preferences[Keys.HARDWARE_TRIGGER_SERVICE_ENABLED] ?: false,
+        hardwareSequenceType = enumOrDefault(preferences, Keys.HARDWARE_SEQUENCE_TYPE, HardwareSequenceType.DOWN_UP_DOWN),
+        hardwareSequenceClicks = preferences[Keys.HARDWARE_SEQUENCE_CLICKS] ?: 3,
+        hardwareSequenceTimeoutMs = sequenceTimeout(preferences[Keys.HARDWARE_SEQUENCE_TIMEOUT]),
+        discreetVibrationEnabled = preferences[Keys.DISCREET_VIBRATION_ENABLED] ?: true,
+        startAtBootEnabled = preferences[Keys.START_AT_BOOT_ENABLED] ?: true,
+        stealthNotificationMode = preferences[Keys.STEALTH_NOTIF_MODE] ?: false,
+        videoQuality = enumOrDefault(preferences, Keys.VIDEO_QUALITY, VideoQualityOption.HD_720P),
+        videoFps = preferences[Keys.VIDEO_FPS] ?: 30,
+        photoQuality = enumOrDefault(preferences, Keys.PHOTO_QUALITY, PhotoQualityOption.MAX),
+        jpegQuality = preferences[Keys.JPEG_QUALITY] ?: 90,
+        audioFormat = enumOrDefault(preferences, Keys.AUDIO_FORMAT, AudioFormat.AAC),
+        audioBitrate = enumOrDefault(preferences, Keys.AUDIO_BITRATE, AudioBitrate.B128),
+        appLockEnabled = security.appLockEnabled,
+        pinCodeHash = marker(security.hasRealPin),
+        biometricUnlockEnabled = security.biometricEnabled,
+        lockVaultOnly = security.lockVaultOnly,
+        customIconPath = preferences[Keys.CUSTOM_ICON_PATH] ?: "",
+        emergencyPhotosEnabled = preferences[Keys.EMERGENCY_PHOTOS_ENABLED] ?: false,
+        photoSequenceType = enumOrDefault(preferences, Keys.PHOTO_SEQUENCE_TYPE, HardwareSequenceType.UP_DOWN_UP),
+        photoSequenceClicks = preferences[Keys.PHOTO_SEQUENCE_CLICKS] ?: 3,
+        photoSequenceTimeoutMs = sequenceTimeout(preferences[Keys.PHOTO_SEQUENCE_TIMEOUT] ?: preferences[Keys.HARDWARE_SEQUENCE_TIMEOUT]),
+        emergencyAudioEnabled = preferences[Keys.EMERGENCY_AUDIO_ENABLED] ?: true,
+        audioSequenceType = enumOrDefault(preferences, Keys.AUDIO_SEQUENCE_TYPE, HardwareSequenceType.UP_UP_DOWN),
+        shakeTriggerEnabled = preferences[Keys.SHAKE_TRIGGER_ENABLED] ?: false,
+        shakeSensitivityGForce = preferences[Keys.SHAKE_SENSITIVITY] ?: 2.7f,
+        fakeCrashOnWrongPin = preferences[Keys.FAKE_CRASH_ON_WRONG_PIN] ?: true,
+        calculatorDisguiseEnabled = preferences[Keys.CALCULATOR_DISGUISE_ENABLED] ?: false,
+        decoyPinCodeHash = marker(security.hasDecoyPin),
+        panicPinCodeHash = marker(security.hasPanicPin),
+        deadManTimerMinutes = preferences[Keys.DEAD_MAN_TIMER_MINUTES] ?: 0
+    )
+
+    /** Writes one change. Returns false (and logs) when the settings file cannot be written. */
+    private suspend fun write(block: (MutablePreferences) -> Unit): Boolean = try {
+        context.dataStore.edit { block(it) }
+        true
+    } catch (e: IOException) {
+        Log.e(TAG, "Settings write failed")
+        false
     }
 
-    suspend fun setRecordAudio(enabled: Boolean) {
-        context.dataStore.edit { it[Keys.RECORD_AUDIO] = enabled }
-    }
+    suspend fun setThemeMode(mode: AppThemeMode): Boolean = write { it[Keys.THEME_MODE] = mode.name }
 
-    suspend fun setStorageLimitMb(limitMb: Long) {
-        context.dataStore.edit { it[Keys.STORAGE_LIMIT_MB] = limitMb }
-    }
+    suspend fun setAccentTheme(accent: AppAccentTheme): Boolean = write { it[Keys.ACCENT_THEME] = accent.name }
 
-    suspend fun setCleanupPolicy(policy: CleanupPolicy) {
-        context.dataStore.edit { it[Keys.CLEANUP_POLICY] = policy.name }
-    }
+    suspend fun setCustomMaskName(name: String): Boolean = write { it[Keys.CUSTOM_MASK_NAME] = name }
 
-    suspend fun setPreferredLens(lens: String) {
-        context.dataStore.edit { it[Keys.PREFERRED_LENS] = lens }
-    }
+    suspend fun setSegmentDuration(seconds: Int): Boolean = write { it[Keys.SEGMENT_DURATION] = seconds }
 
-    suspend fun setActiveLauncherAlias(aliasKey: String) {
-        context.dataStore.edit { it[Keys.ACTIVE_ALIAS] = aliasKey }
-    }
+    suspend fun setRecordAudio(enabled: Boolean): Boolean = write { it[Keys.RECORD_AUDIO] = enabled }
 
+    suspend fun setStorageLimitMb(limitMb: Long): Boolean = write { it[Keys.STORAGE_LIMIT_MB] = limitMb }
 
-    suspend fun setDoublePressInterval(intervalMs: Long) {
-        context.dataStore.edit { it[Keys.DOUBLE_PRESS_INTERVAL] = intervalMs }
-    }
+    suspend fun setCleanupPolicy(policy: CleanupPolicy): Boolean = write { it[Keys.CLEANUP_POLICY] = policy.name }
 
-    suspend fun setHardwareTriggerServiceEnabled(enabled: Boolean) {
+    suspend fun setPreferredLens(lens: String): Boolean = write { it[Keys.PREFERRED_LENS] = lens }
+
+    suspend fun setActiveLauncherAlias(aliasKey: String): Boolean = write { it[Keys.ACTIVE_ALIAS] = aliasKey }
+
+    suspend fun setDoublePressInterval(intervalMs: Long): Boolean = write { it[Keys.DOUBLE_PRESS_INTERVAL] = intervalMs }
+
+    suspend fun setHardwareTriggerServiceEnabled(enabled: Boolean): Boolean {
         try {
             val sp = context.getSharedPreferences("security_fast_cache", Context.MODE_PRIVATE)
             sp.edit().putBoolean("hardware_trigger_enabled", enabled).apply()
-        } catch (_: Exception) {}
-        context.dataStore.edit { it[Keys.HARDWARE_TRIGGER_SERVICE_ENABLED] = enabled }
+        } catch (_: Exception) {
+        }
+        return write { it[Keys.HARDWARE_TRIGGER_SERVICE_ENABLED] = enabled }
     }
 
     fun isHardwareTriggerEnabledFast(): Boolean {
@@ -311,194 +323,87 @@ class PreferencesRepository(val context: Context) {
         }
     }
 
-    suspend fun setHardwareSequenceType(type: HardwareSequenceType) {
-        context.dataStore.edit { it[Keys.HARDWARE_SEQUENCE_TYPE] = type.name }
+    suspend fun setHardwareSequenceType(type: HardwareSequenceType): Boolean = write { it[Keys.HARDWARE_SEQUENCE_TYPE] = type.name }
+
+    suspend fun setHardwareSequenceClicks(clicks: Int): Boolean = write { it[Keys.HARDWARE_SEQUENCE_CLICKS] = clicks }
+
+    suspend fun setDiscreetVibrationEnabled(enabled: Boolean): Boolean = write { it[Keys.DISCREET_VIBRATION_ENABLED] = enabled }
+
+    suspend fun setStartAtBootEnabled(enabled: Boolean): Boolean = write { it[Keys.START_AT_BOOT_ENABLED] = enabled }
+
+    suspend fun setStealthNotificationMode(enabled: Boolean): Boolean = write { it[Keys.STEALTH_NOTIF_MODE] = enabled }
+
+    suspend fun setVideoQuality(quality: VideoQualityOption): Boolean = write { it[Keys.VIDEO_QUALITY] = quality.name }
+
+    suspend fun setVideoFps(fps: Int): Boolean = write { it[Keys.VIDEO_FPS] = fps }
+
+    suspend fun setPhotoQuality(quality: PhotoQualityOption): Boolean = write { it[Keys.PHOTO_QUALITY] = quality.name }
+
+    suspend fun setJpegQuality(quality: Int): Boolean = write { it[Keys.JPEG_QUALITY] = quality }
+
+    suspend fun setAudioFormat(format: AudioFormat): Boolean = write { it[Keys.AUDIO_FORMAT] = format.name }
+
+    suspend fun setAudioBitrate(bitrate: AudioBitrate): Boolean = write { it[Keys.AUDIO_BITRATE] = bitrate.name }
+
+    suspend fun setCustomIconPath(path: String): Boolean = write { it[Keys.CUSTOM_ICON_PATH] = path }
+
+    suspend fun setEmergencyPhotosEnabled(enabled: Boolean): Boolean = write { it[Keys.EMERGENCY_PHOTOS_ENABLED] = enabled }
+
+    suspend fun setPhotoSequenceType(type: HardwareSequenceType): Boolean = write { it[Keys.PHOTO_SEQUENCE_TYPE] = type.name }
+
+    suspend fun setPhotoSequenceClicks(clicks: Int): Boolean = write { it[Keys.PHOTO_SEQUENCE_CLICKS] = clicks }
+
+    suspend fun setPhotoSequenceTimeout(timeoutMs: Long): Boolean = setHardwareSequenceTimeout(timeoutMs)
+
+    /** One timeout applies to every sequence; stored under both keys so either reader sees it. */
+    suspend fun setHardwareSequenceTimeout(timeoutMs: Long): Boolean {
+        val value = timeoutMs.coerceIn(MIN_SEQUENCE_TIMEOUT_MS, MAX_SEQUENCE_TIMEOUT_MS)
+        return write {
+            it[Keys.HARDWARE_SEQUENCE_TIMEOUT] = value
+            it[Keys.PHOTO_SEQUENCE_TIMEOUT] = value
+        }
     }
 
-    suspend fun setHardwareSequenceClicks(clicks: Int) {
-        context.dataStore.edit { it[Keys.HARDWARE_SEQUENCE_CLICKS] = clicks }
-    }
+    suspend fun setEmergencyAudioEnabled(enabled: Boolean): Boolean = write { it[Keys.EMERGENCY_AUDIO_ENABLED] = enabled }
 
-    suspend fun setDiscreetVibrationEnabled(enabled: Boolean) {
-        context.dataStore.edit { it[Keys.DISCREET_VIBRATION_ENABLED] = enabled }
-    }
+    suspend fun setAudioSequenceType(type: HardwareSequenceType): Boolean = write { it[Keys.AUDIO_SEQUENCE_TYPE] = type.name }
 
-    suspend fun setStartAtBootEnabled(enabled: Boolean) {
-        context.dataStore.edit { it[Keys.START_AT_BOOT_ENABLED] = enabled }
-    }
+    suspend fun setShakeTriggerEnabled(enabled: Boolean): Boolean = write { it[Keys.SHAKE_TRIGGER_ENABLED] = enabled }
 
-    suspend fun setStealthNotificationMode(enabled: Boolean) {
-        context.dataStore.edit { it[Keys.STEALTH_NOTIF_MODE] = enabled }
-    }
+    suspend fun setShakeSensitivity(sensitivity: Float): Boolean = write { it[Keys.SHAKE_SENSITIVITY] = sensitivity }
 
-    suspend fun setVideoQuality(quality: VideoQualityOption) {
-        context.dataStore.edit { it[Keys.VIDEO_QUALITY] = quality.name }
-    }
+    suspend fun setFakeCrashOnWrongPin(enabled: Boolean): Boolean = write { it[Keys.FAKE_CRASH_ON_WRONG_PIN] = enabled }
 
-    suspend fun setVideoFps(fps: Int) {
-        context.dataStore.edit { it[Keys.VIDEO_FPS] = fps }
-    }
+    suspend fun setCalculatorDisguiseEnabled(enabled: Boolean): Boolean = write { it[Keys.CALCULATOR_DISGUISE_ENABLED] = enabled }
 
-    suspend fun setPhotoQuality(quality: PhotoQualityOption) {
-        context.dataStore.edit { it[Keys.PHOTO_QUALITY] = quality.name }
-    }
+    suspend fun setDeadManTimerMinutes(minutes: Int): Boolean = write { it[Keys.DEAD_MAN_TIMER_MINUTES] = minutes }
 
-    suspend fun setJpegQuality(quality: Int) {
-        context.dataStore.edit { it[Keys.JPEG_QUALITY] = quality }
-    }
+    // --- Old security keys: read once by AppSecurityManager for migration, then removed ---
 
-    suspend fun setAudioFormat(format: AudioFormat) {
-        context.dataStore.edit { it[Keys.AUDIO_FORMAT] = format.name }
-    }
-
-    suspend fun setAudioBitrate(bitrate: AudioBitrate) {
-        context.dataStore.edit { it[Keys.AUDIO_BITRATE] = bitrate.name }
-    }
-
-    suspend fun setAppLockEnabled(enabled: Boolean) {
-        val sp = context.getSharedPreferences("security_fast_cache", Context.MODE_PRIVATE)
-        sp.edit().putBoolean("app_lock_enabled", enabled).commit()
-        val hash = sp.getString("pin_code_hash", "") ?: ""
-        val vaultOnly = sp.getBoolean("lock_vault_only", false)
-        val biometric = sp.getBoolean("biometric_unlock_enabled", false)
-        com.example.security.AppSecurityManager.setCachedPin(
-            context,
-            hash,
-            appLockEnabled = enabled,
-            lockVaultOnly = vaultOnly,
-            biometricEnabled = biometric
+    suspend fun readLegacySecurityValues(): LegacySecurityValues? {
+        val prefs = preferencesFlow.first()
+        val real = prefs[Keys.PIN_CODE_HASH]
+        val decoy = prefs[Keys.DECOY_PIN_CODE_HASH]
+        val panic = prefs[Keys.PANIC_PIN_CODE_HASH]
+        val anyPresent = listOf(Keys.APP_LOCK_ENABLED, Keys.BIOMETRIC_UNLOCK_ENABLED, Keys.LOCK_VAULT_ONLY)
+            .any { prefs.contains(it) } || real != null || decoy != null || panic != null
+        if (!anyPresent) return null
+        return LegacySecurityValues(
+            realHash = real,
+            decoyHash = decoy,
+            panicHash = panic,
+            appLockEnabled = prefs[Keys.APP_LOCK_ENABLED] ?: false,
+            lockVaultOnly = prefs[Keys.LOCK_VAULT_ONLY] ?: false,
+            biometricEnabled = prefs[Keys.BIOMETRIC_UNLOCK_ENABLED] ?: false
         )
-        if (!enabled) {
-            com.example.security.AppSecurityManager.unlock()
-        }
-        context.dataStore.edit { it[Keys.APP_LOCK_ENABLED] = enabled }
     }
 
-    suspend fun setPinCodeHash(hash: String) {
-        val sp = context.getSharedPreferences("security_fast_cache", Context.MODE_PRIVATE)
-        val vaultOnly = sp.getBoolean("lock_vault_only", false)
-        val lockEnabled = if (hash.isNotBlank()) true else sp.getBoolean("app_lock_enabled", false)
-        val biometric = sp.getBoolean("biometric_unlock_enabled", false)
-        sp.edit().putString("pin_code_hash", hash).putBoolean("app_lock_enabled", lockEnabled).commit()
-        com.example.security.AppSecurityManager.setCachedPin(
-            context,
-            hash,
-            appLockEnabled = lockEnabled,
-            lockVaultOnly = vaultOnly,
-            biometricEnabled = biometric
-        )
-        if (hash.isBlank() && !biometric) {
-            com.example.security.AppSecurityManager.unlock()
-        }
-        context.dataStore.edit {
-            it[Keys.PIN_CODE_HASH] = hash
-            if (hash.isNotBlank()) {
-                it[Keys.APP_LOCK_ENABLED] = true
-            }
-        }
-    }
-
-    suspend fun setBiometricUnlockEnabled(enabled: Boolean) {
-        val sp = context.getSharedPreferences("security_fast_cache", Context.MODE_PRIVATE)
-        sp.edit().putBoolean("biometric_unlock_enabled", enabled).commit()
-        val hash = sp.getString("pin_code_hash", "") ?: ""
-        val lockEnabled = sp.getBoolean("app_lock_enabled", false)
-        val vaultOnly = sp.getBoolean("lock_vault_only", false)
-        com.example.security.AppSecurityManager.setCachedPin(
-            context,
-            hash,
-            appLockEnabled = lockEnabled,
-            lockVaultOnly = vaultOnly,
-            biometricEnabled = enabled
-        )
-        context.dataStore.edit { it[Keys.BIOMETRIC_UNLOCK_ENABLED] = enabled }
-    }
-
-    suspend fun setLockVaultOnly(enabled: Boolean) {
-        val sp = context.getSharedPreferences("security_fast_cache", Context.MODE_PRIVATE)
-        sp.edit().putBoolean("lock_vault_only", enabled).commit()
-        val hash = sp.getString("pin_code_hash", "") ?: ""
-        val lockEnabled = sp.getBoolean("app_lock_enabled", false)
-        val biometric = sp.getBoolean("biometric_unlock_enabled", false)
-        com.example.security.AppSecurityManager.setCachedPin(
-            context,
-            hash,
-            appLockEnabled = lockEnabled,
-            lockVaultOnly = enabled,
-            biometricEnabled = biometric
-        )
-        if (enabled) {
-            com.example.security.AppSecurityManager.unlock()
-        }
-        context.dataStore.edit { it[Keys.LOCK_VAULT_ONLY] = enabled }
-    }
-
-    suspend fun setCustomIconPath(path: String) {
-        context.dataStore.edit { it[Keys.CUSTOM_ICON_PATH] = path }
-    }
-
-    suspend fun setEmergencyPhotosEnabled(enabled: Boolean) {
-        context.dataStore.edit { it[Keys.EMERGENCY_PHOTOS_ENABLED] = enabled }
-    }
-
-    suspend fun setPhotoSequenceType(type: HardwareSequenceType) {
-        context.dataStore.edit { it[Keys.PHOTO_SEQUENCE_TYPE] = type.name }
-    }
-
-    suspend fun setPhotoSequenceClicks(clicks: Int) {
-        context.dataStore.edit { it[Keys.PHOTO_SEQUENCE_CLICKS] = clicks }
-    }
-
-    suspend fun setPhotoSequenceTimeout(timeoutMs: Long) {
-        context.dataStore.edit { it[Keys.PHOTO_SEQUENCE_TIMEOUT] = timeoutMs }
-    }
-
-    suspend fun setHardwareSequenceTimeout(timeoutMs: Long) {
-        context.dataStore.edit {
-            it[Keys.HARDWARE_SEQUENCE_TIMEOUT] = timeoutMs
-            it[Keys.PHOTO_SEQUENCE_TIMEOUT] = timeoutMs
-        }
-    }
-
-    suspend fun setEmergencyAudioEnabled(enabled: Boolean) {
-        context.dataStore.edit { it[Keys.EMERGENCY_AUDIO_ENABLED] = enabled }
-    }
-
-    suspend fun setAudioSequenceType(type: HardwareSequenceType) {
-        context.dataStore.edit { it[Keys.AUDIO_SEQUENCE_TYPE] = type.name }
-    }
-
-    suspend fun setShakeTriggerEnabled(enabled: Boolean) {
-        context.dataStore.edit { it[Keys.SHAKE_TRIGGER_ENABLED] = enabled }
-    }
-
-    suspend fun setShakeSensitivity(sensitivity: Float) {
-        context.dataStore.edit { it[Keys.SHAKE_SENSITIVITY] = sensitivity }
-    }
-
-    suspend fun setFakeCrashOnWrongPin(enabled: Boolean) {
-        context.dataStore.edit { it[Keys.FAKE_CRASH_ON_WRONG_PIN] = enabled }
-    }
-
-    suspend fun setCalculatorDisguiseEnabled(enabled: Boolean) {
-        context.dataStore.edit { it[Keys.CALCULATOR_DISGUISE_ENABLED] = enabled }
-    }
-
-    suspend fun setDecoyPinCodeHash(hash: String) {
-        val sp = context.getSharedPreferences("security_fast_cache", Context.MODE_PRIVATE)
-        sp.edit().putString("decoy_pin_code_hash", hash).commit()
-        com.example.security.AppSecurityManager.setCachedDecoyPin(context, hash)
-        context.dataStore.edit { it[Keys.DECOY_PIN_CODE_HASH] = hash }
-    }
-
-    suspend fun setPanicPinCodeHash(hash: String) {
-        val sp = context.getSharedPreferences("security_fast_cache", Context.MODE_PRIVATE)
-        sp.edit().putString("panic_pin_code_hash", hash).commit()
-        com.example.security.AppSecurityManager.setCachedPanicPin(context, hash)
-        context.dataStore.edit { it[Keys.PANIC_PIN_CODE_HASH] = hash }
-    }
-
-    suspend fun setDeadManTimerMinutes(minutes: Int) {
-        context.dataStore.edit { it[Keys.DEAD_MAN_TIMER_MINUTES] = minutes }
+    suspend fun clearLegacySecurityKeys(): Boolean = write {
+        it.remove(Keys.PIN_CODE_HASH)
+        it.remove(Keys.DECOY_PIN_CODE_HASH)
+        it.remove(Keys.PANIC_PIN_CODE_HASH)
+        it.remove(Keys.APP_LOCK_ENABLED)
+        it.remove(Keys.BIOMETRIC_UNLOCK_ENABLED)
+        it.remove(Keys.LOCK_VAULT_ONLY)
     }
 }

@@ -15,7 +15,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.fillMaxSize
@@ -31,8 +34,15 @@ import com.example.domain.usecase.GetRecordingsUseCase
 import com.example.domain.usecase.StartRecordingUseCase
 import com.example.domain.usecase.StopRecordingUseCase
 import com.example.domain.usecase.SwitchLauncherAliasUseCase
+import com.example.data.datastore.UserSettings
+import com.example.service.HardwareTriggerService
 import com.example.stealth.IconSwitchManager
 import com.example.storage.StorageRepository
+import com.example.trigger.HardwareKeyStep
+import com.example.trigger.HardwareTriggerController
+import com.example.trigger.ProtectionStatus
+import com.example.trigger.ShakeDetector
+import com.example.trigger.TriggerServiceStarter
 import com.example.ui.navigation.AppNavigation
 import com.example.ui.theme.MyApplicationTheme
 import com.example.ui.viewmodel.CameraViewModel
@@ -108,6 +118,7 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.RequestMultiplePermissions()
     ) { _ ->
         cameraViewModel.detectHardware()
+        ProtectionStatus.refresh(applicationContext)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -139,22 +150,23 @@ class MainActivity : ComponentActivity() {
             android.util.Log.w("MainActivity", "Failed to check biometric availability", e)
         }
 
-        // Start the trigger service if enabled, then request runtime permissions
+        // Seal leftover plaintext, drop temp files, resume an interrupted panic wipe.
         lifecycleScope.launch {
-            val settings = try {
+            try {
+                StorageRepository.startupSweep(applicationContext)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.w("MainActivity", "Startup storage sweep failed", e)
+            }
+        }
+
+        // Request runtime permissions once settings have been read
+        lifecycleScope.launch {
+            try {
                 preferencesRepository.userSettingsFlow.first()
             } catch (e: Exception) {
                 android.util.Log.w("MainActivity", "Failed to read settings", e)
-                null
-            }
-            if (settings != null) {
-                try {
-                    if (settings.hardwareTriggerServiceEnabled) {
-                        com.example.service.HardwareTriggerService.start(applicationContext)
-                    }
-                } catch (e: Exception) {
-                    android.util.Log.w("MainActivity", "Failed to start hardware trigger service", e)
-                }
             }
 
             // Proactively request runtime permissions on launch so user is never locked out
@@ -170,6 +182,21 @@ class MainActivity : ComponentActivity() {
             }
             if (missingPerms.isNotEmpty()) {
                 permissionLauncher.launch(missingPerms.toTypedArray())
+            }
+        }
+
+        // Shake detection follows the loaded settings: the background service hosts it when it
+        // can run; otherwise an in-app detector covers the time the app is resumed.
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                combine(
+                    mainViewModel.settingsLoaded,
+                    mainViewModel.userSettings,
+                    HardwareTriggerController.isServiceRunning
+                ) { loaded, settings, serviceRunning -> Triple(loaded, settings, serviceRunning) }
+                    .collect { (loaded, settings, serviceRunning) ->
+                        if (loaded) applyShakeArming(settings, serviceRunning)
+                    }
             }
         }
 
@@ -228,12 +255,31 @@ class MainActivity : ComponentActivity() {
         super.onStart()
     }
 
-    private var inAppShakeDetector: com.example.trigger.ShakeDetector? = null
+    private var inAppShakeDetector: ShakeDetector? = null
+
+    private fun applyShakeArming(settings: UserSettings, serviceRunning: Boolean) {
+        val wanted = settings.shakeTriggerEnabled && settings.hardwareTriggerServiceEnabled
+        if (wanted && !serviceRunning) {
+            HardwareTriggerService.start(applicationContext)
+            // Covers the moment until the service reports running (then this is stopped).
+            val detector = inAppShakeDetector ?: ShakeDetector {
+                HardwareTriggerController.executeVideoTriggerAction(applicationContext, preferencesRepository)
+            }.also { inAppShakeDetector = it }
+            detector.shakeThresholdGForce = settings.shakeSensitivityGForce
+            detector.start(applicationContext)
+        } else {
+            stopInAppShake()
+        }
+    }
+
+    private fun stopInAppShake() {
+        inAppShakeDetector?.stop()
+        inAppShakeDetector = null
+    }
 
     override fun onPause() {
         super.onPause()
-        inAppShakeDetector?.stop()
-        inAppShakeDetector = null
+        stopInAppShake()
         com.example.security.AppSecurityManager.cancelAuthentication()
         try {
             val am = getSystemService(android.content.Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
@@ -250,13 +296,13 @@ class MainActivity : ComponentActivity() {
         com.example.security.AppSecurityManager.onAppBackgrounded()
         if (::storageRepository.isInitialized) {
             val repo = storageRepository
-            Thread { try { repo.clearPlaintextCache() } catch (_: Exception) {} }.start()
+            // Recent share/export copies survive: the receiving app may still be reading them.
+            Thread { try { repo.clearPlaintextCache(keepRecentShares = true) } catch (_: Exception) {} }.start()
         }
         if (!isFinishing) {
             wasInBackground = true
-            if (preferencesRepository.isHardwareTriggerEnabledFast()) {
-                com.example.service.HardwareTriggerService.start(applicationContext)
-            }
+            // No-op unless shake detection is enabled and the service is not running yet.
+            HardwareTriggerService.start(applicationContext)
         }
     }
 
@@ -270,39 +316,39 @@ class MainActivity : ComponentActivity() {
         }
         wasInBackground = false
 
-        // The background service already runs a shake detector; avoid double-firing START.
-        inAppShakeDetector?.stop()
-        inAppShakeDetector = null
-        if (mainViewModel.userSettings.value.shakeTriggerEnabled &&
-            !com.example.trigger.HardwareTriggerController.isServiceRunning.value
-        ) {
-            inAppShakeDetector = com.example.trigger.ShakeDetector {
-                com.example.trigger.HardwareTriggerController.executeVideoTriggerAction(applicationContext, preferencesRepository)
-            }.apply {
-                shakeThresholdGForce = mainViewModel.userSettings.value.shakeSensitivityGForce
-                start(applicationContext)
-            }
+        ProtectionStatus.refresh(applicationContext)
+    }
+
+    override fun onKeyUp(keyCode: Int, event: android.view.KeyEvent): Boolean {
+        if (keyCode == android.view.KeyEvent.KEYCODE_VOLUME_DOWN || keyCode == android.view.KeyEvent.KEYCODE_VOLUME_UP) {
+            handleForegroundVolumeKey(keyCode, event)
+        }
+        // Never consume: the volume still changes normally.
+        return super.onKeyUp(keyCode, event)
+    }
+
+    /** Foreground key source, used only while the accessibility service is not delivering keys. */
+    private fun handleForegroundVolumeKey(keyCode: Int, event: android.view.KeyEvent) {
+        if (event.repeatCount != 0 || event.isCanceled || event.isLongPress) return
+        if (event.eventTime - event.downTime > MAX_TAP_DURATION_MS) return
+        if (HardwareTriggerController.isAccessibilityActive.value) return
+        if (!preferencesRepository.isHardwareTriggerEnabledFast()) return
+        val step = if (keyCode == android.view.KeyEvent.KEYCODE_VOLUME_UP) HardwareKeyStep.UP else HardwareKeyStep.DOWN
+        val stepTimeMs = android.os.SystemClock.elapsedRealtime() -
+            (android.os.SystemClock.uptimeMillis() - event.eventTime)
+        val appContext = applicationContext
+        val repo = preferencesRepository
+        TriggerServiceStarter.scope.launch {
+            HardwareTriggerController.onHardwareKeyPressed(
+                context = appContext,
+                step = step,
+                preferencesRepository = repo,
+                currentTimeMs = stepTimeMs
+            )
         }
     }
 
-    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
-        val keyCode = event.keyCode
-        if (keyCode == android.view.KeyEvent.KEYCODE_VOLUME_DOWN || keyCode == android.view.KeyEvent.KEYCODE_VOLUME_UP) {
-            val isEnabled = preferencesRepository.isHardwareTriggerEnabledFast()
-            val accessibilityOwnsKeys = com.example.trigger.HardwareTriggerController.isAccessibilityActive.value
-            if (isEnabled && !accessibilityOwnsKeys && event.repeatCount == 0 && !event.isLongPress && event.action == android.view.KeyEvent.ACTION_UP) {
-                val step = if (keyCode == android.view.KeyEvent.KEYCODE_VOLUME_UP) {
-                    com.example.trigger.HardwareKeyStep.UP
-                } else {
-                    com.example.trigger.HardwareKeyStep.DOWN
-                }
-                com.example.trigger.HardwareTriggerController.onHardwareKeyPressed(
-                    context = applicationContext,
-                    step = step,
-                    preferencesRepository = preferencesRepository
-                )
-            }
-        }
-        return super.dispatchKeyEvent(event)
+    private companion object {
+        const val MAX_TAP_DURATION_MS = 400L
     }
 }

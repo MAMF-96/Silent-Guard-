@@ -49,6 +49,7 @@ class CameraViewModel(
     val vaultPhotoCount: StateFlow<Int> = com.example.camera.EmergencyPhotoCaptureController.photoCount
 
     val recordingState: StateFlow<RecordingState> = RecordingSessionController.recordingState
+    val isRecordingServiceRunning: StateFlow<Boolean> = RecordingSessionController.isServiceRunning
 
     init {
         detectHardware()
@@ -112,10 +113,10 @@ class CameraViewModel(
 
     fun startBackgroundRecording() {
         viewModelScope.launch {
-            val lensFacing = if (_selectedLens.value?.facing == CameraFacing.FRONT) "FRONT" else "BACK"
+            val facing = if (_selectedLens.value?.facing == CameraFacing.FRONT) CameraFacing.FRONT else CameraFacing.BACK
             startRecordingUseCase(
                 audioEnabled = _audioEnabled.value,
-                facing = lensFacing
+                facing = facing.name
             )
         }
     }

@@ -2,8 +2,6 @@ package com.example.ui.viewmodel
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.media.MediaPlayer
-import android.net.Uri
 import android.util.LruCache
 import android.widget.Toast
 import androidx.lifecycle.ViewModel
@@ -13,6 +11,11 @@ import com.example.domain.usecase.GetRecordingsUseCase
 import com.example.storage.RecordingSegment
 import com.example.storage.StorageRepository
 import com.example.storage.StorageStatus
+import com.example.ui.media.VaultPlayer
+import com.example.ui.media.openVaultPlayer
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -20,6 +23,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 
 enum class VaultFilter { ALL, PHOTO, VIDEO, AUDIO }
 
@@ -59,7 +67,12 @@ class VaultViewModel(
     private val _playingAudioId = MutableStateFlow<String?>(null)
     val playingAudioId: StateFlow<String?> = _playingAudioId.asStateFlow()
 
-    private var mediaPlayer: MediaPlayer? = null
+    private var audioPlayer: VaultPlayer? = null
+    private var audioJob: Job? = null
+    private var loadJob: Job? = null
+    private val thumbnailPermits = Semaphore(3)
+    // Accessed from the main thread only.
+    private val thumbnailLocks = HashMap<String, Mutex>()
     private val thumbnailCache = object : LruCache<String, Bitmap>(
         (Runtime.getRuntime().maxMemory() / 16L).coerceIn(1L shl 20, Int.MAX_VALUE.toLong()).toInt()
     ) {
@@ -71,7 +84,8 @@ class VaultViewModel(
     }
 
     fun loadVault() {
-        viewModelScope.launch {
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
             _isLoading.value = true
             if (com.example.security.AppSecurityManager.isDecoyMode.value) {
                 _recordings.value = emptyList()
@@ -86,7 +100,7 @@ class VaultViewModel(
             } else {
                 _recordings.value = getRecordingsUseCase.getRecordings()
                 _storageStatus.value = getRecordingsUseCase.getStorageStatus()
-                storageRepository.refreshPhotoCount()
+                withContext(Dispatchers.IO) { storageRepository.refreshPhotoCount() }
             }
             _isLoading.value = false
         }
@@ -158,6 +172,8 @@ class VaultViewModel(
             try {
                 val shareIntent = storageRepository.buildBatchShareIntent(targets)
                 context.startActivity(android.content.Intent.createChooser(shareIntent, "Share ${targets.size} Vault Items"))
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Toast.makeText(context, "Could not share items: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
             }
@@ -185,42 +201,51 @@ class VaultViewModel(
             return
         }
         stopAudioPlayback()
-        viewModelScope.launch {
+        audioJob = viewModelScope.launch {
+            var opened: VaultPlayer? = null
             try {
-                val plain = storageRepository.plaintextFile(recording.file)
-                val mp = MediaPlayer().apply {
-                    setDataSource(context, Uri.fromFile(plain))
-                    prepare()
-                    start()
-                    setOnCompletionListener {
-                        _playingAudioId.value = null
-                    }
+                withContext(Dispatchers.IO) { opened = openVaultPlayer(recording.file, storageRepository) }
+                val ready = opened ?: return@launch
+                ready.player.setOnCompletionListener {
+                    _playingAudioId.value = null
                 }
-                mediaPlayer = mp
+                ready.player.start()
+                audioPlayer = ready
+                opened = null
                 _playingAudioId.value = recording.id
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Toast.makeText(context, "Error playing audio: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
                 _playingAudioId.value = null
+            } finally {
+                opened?.release()
             }
         }
     }
 
     fun stopAudioPlayback() {
-        try {
-            mediaPlayer?.stop()
-            mediaPlayer?.release()
-        } catch (_: Exception) {}
-        mediaPlayer = null
+        audioJob?.cancel()
+        audioJob = null
+        audioPlayer?.release()
+        audioPlayer = null
         _playingAudioId.value = null
     }
 
+    /** Loads at most a few thumbnails at a time, and each item only once. Call on the main thread. */
     suspend fun getThumbnail(recording: RecordingSegment): Bitmap? {
         thumbnailCache.get(recording.id)?.let { return it }
-        val bmp = storageRepository.getThumbnail(recording.file)
-        if (bmp != null) {
-            thumbnailCache.put(recording.id, bmp)
+        val lock = thumbnailLocks.getOrPut(recording.id) { Mutex() }
+        try {
+            return lock.withLock {
+                thumbnailCache.get(recording.id) ?: thumbnailPermits.withPermit {
+                    storageRepository.getThumbnail(recording.file)
+                        ?.also { thumbnailCache.put(recording.id, it) }
+                }
+            }
+        } finally {
+            if (!lock.isLocked) thumbnailLocks.remove(recording.id)
         }
-        return bmp
     }
 
     fun deleteRecording(recording: RecordingSegment) {
@@ -241,6 +266,8 @@ class VaultViewModel(
             try {
                 val shareIntent = storageRepository.buildShareIntent(recording)
                 context.startActivity(android.content.Intent.createChooser(shareIntent, "Share Safety Recording"))
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Toast.makeText(context, "Could not open share sheet: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
             }
@@ -256,6 +283,8 @@ class VaultViewModel(
             try {
                 val playIntent = storageRepository.buildPlayIntent(recording)
                 context.startActivity(playIntent)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Toast.makeText(context, "No media player application found", Toast.LENGTH_SHORT).show()
             }

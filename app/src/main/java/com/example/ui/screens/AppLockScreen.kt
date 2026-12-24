@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.datastore.UserSettings
 import com.example.security.AppSecurityManager
+import com.example.security.PinResult
 import com.example.ui.theme.LocalCustomTheme
 import com.example.ui.components.formatLockoutRemaining
 import com.example.ui.theme.RedEmergency
@@ -118,16 +119,6 @@ fun AppLockScreen(
         }
     }
 
-    val storedHash = remember(userSettings.pinCodeHash) {
-        if (userSettings.pinCodeHash.isNotBlank()) {
-            userSettings.pinCodeHash
-        } else {
-            AppSecurityManager.getCachedPinHash(context)
-        }
-    }
-
-    val activeHash = if (storedHash.isNotBlank()) storedHash else AppSecurityManager.getCachedPinHash(context)
-
     fun handleIncorrectPin() {
         enteredPin = ""
         lockoutRemainingMs = AppSecurityManager.getLockoutRemainingMs(context)
@@ -151,36 +142,34 @@ fun AppLockScreen(
         if (isVerifying || isLockedOut) return
         val candidate = enteredPin
         if (candidate.length < AppSecurityManager.MIN_PIN_LENGTH) {
-            errorMessage = "Enter your 4-8 digit PIN."
+            errorMessage = "Enter your 4-12 digit PIN."
             return
         }
-        val hasAnyPin = activeHash.isNotBlank() ||
-            AppSecurityManager.getCachedDecoyPinHash(context).isNotBlank() ||
-            AppSecurityManager.getCachedPanicPinHash(context).isNotBlank()
-        if (!hasAnyPin) {
+        if (!AppSecurityManager.hasPinConfigured(context)) {
             // No PIN configured at all: nothing to protect.
             AppSecurityManager.unlock()
             onUnlockSuccess()
             return
         }
         isVerifying = true
+        val chars = candidate.toCharArray()
+        enteredPin = ""
         scope.launch {
             val outcome = withContext(Dispatchers.Default) {
-                AppSecurityManager.evaluatePinEntry(candidate, activeHash, context)
+                try {
+                    AppSecurityManager.evaluatePinEntry(context, chars)
+                } finally {
+                    chars.fill('\u0000')
+                }
             }
             isVerifying = false
             when (outcome) {
-                AppSecurityManager.UnlockType.REAL_UNLOCKED,
-                AppSecurityManager.UnlockType.DECOY_UNLOCKED,
-                AppSecurityManager.UnlockType.PANIC_WIPE_TRIGGERED -> {
-                    enteredPin = ""
-                    onUnlockSuccess()
+                is PinResult.Unlocked,
+                PinResult.PanicWiped -> onUnlockSuccess()
+                is PinResult.LockedOut -> {
+                    lockoutRemainingMs = outcome.remainingMs
                 }
-                AppSecurityManager.UnlockType.LOCKED_OUT -> {
-                    enteredPin = ""
-                    lockoutRemainingMs = AppSecurityManager.getLockoutRemainingMs(context)
-                }
-                AppSecurityManager.UnlockType.FAILED -> handleIncorrectPin()
+                is PinResult.Failed -> handleIncorrectPin()
             }
         }
     }
@@ -247,8 +236,10 @@ fun AppLockScreen(
                 }
             }
 
+            // In mask/disguise mode the lock screen must not announce a security app.
+            val maskMode = userSettings.customMaskName.isNotBlank() || userSettings.activeLauncherAlias != "DEFAULT"
             Text(
-                text = userSettings.customMaskName.ifBlank { "SILENT GUARD" }.uppercase(),
+                text = if (maskMode) userSettings.customMaskName.uppercase() else "SILENT GUARD",
                 color = theme.textPrimary,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Black,
@@ -257,7 +248,7 @@ fun AppLockScreen(
             )
 
             Text(
-                text = "SECURITY LOCK ACTIVE • ENTER PIN",
+                text = if (maskMode) "ENTER PIN" else "SECURITY LOCK ACTIVE • ENTER PIN",
                 color = theme.textMuted,
                 fontSize = 11.sp,
                 fontFamily = FontFamily.Monospace,
@@ -413,7 +404,7 @@ fun AppLockScreen(
                 }
             }
 
-            // Explicit submit: PINs are 4-8 digits, so nothing is evaluated until the user confirms.
+            // Explicit submit: PINs are 4-12 digits, so nothing is evaluated until the user confirms.
             Box(
                 modifier = Modifier
                     .padding(top = 4.dp)

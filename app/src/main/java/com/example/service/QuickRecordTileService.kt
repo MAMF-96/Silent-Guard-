@@ -1,11 +1,21 @@
 package com.example.service
 
+import android.app.PendingIntent
+import android.content.Intent
 import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
+import android.util.Log
 import com.example.R
+import com.example.data.datastore.PreferencesRepository
 import com.example.recording.RecordingSessionController
 import com.example.recording.RecordingState
+import com.example.trigger.CaptureStartFeedback
+import com.example.trigger.TriggerLaunchActivity
+import com.example.trigger.TriggerServiceStarter
+import com.example.trigger.TriggerStartOutcome
+import com.example.trigger.TriggerStartRequest
+import com.example.trigger.TriggerTarget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -16,11 +26,8 @@ import kotlinx.coroutines.launch
 
 class QuickRecordTileService : TileService() {
 
-    // Only lives while the tile is visible; children are cancelled in onStopListening
-    // but the scope itself stays usable for the next onStartListening.
+    // Only lives while the tile is visible; children are cancelled in onStopListening.
     private val listenScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
-    // Click work (start/stop) must survive the QS panel closing; cancelled in onDestroy.
-    private val serviceScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
 
     override fun onStartListening() {
         super.onStartListening()
@@ -40,66 +47,100 @@ class QuickRecordTileService : TileService() {
 
     override fun onDestroy() {
         listenScope.cancel()
-        serviceScope.cancel()
         super.onDestroy()
     }
 
     override fun onClick() {
         super.onClick()
-        val isRecording = RecordingSessionController.isRecording
-        if (isRecording) {
-            // Stopping a recording from the lock screen requires unlocking the device first.
+        if (isRecordingOrStarting()) {
+            // Stopping always needs an unlocked device.
             if (isLocked) {
                 unlockAndRun {
                     RecordingSessionController.stopRecording(applicationContext, "QS Tile Toggle")
                     updateTileState()
                 }
-                return
+            } else {
+                RecordingSessionController.stopRecording(applicationContext, "QS Tile Toggle")
             }
-            RecordingSessionController.stopRecording(applicationContext, "QS Tile Toggle")
-        } else {
-            serviceScope.launch {
-                val prefsRepo = com.example.data.datastore.PreferencesRepository(applicationContext)
-                val settings = prefsRepo.userSettingsFlow.first()
-                RecordingSessionController.startRecording(
-                    context = applicationContext,
-                    audioEnabled = settings.recordAudio,
-                    facing = settings.preferredLens
-                )
-                if (settings.discreetVibrationEnabled) {
-                    try {
-                        val vibrator = applicationContext.getSystemService(android.os.Vibrator::class.java)
-                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-                            vibrator?.vibrate(android.os.VibrationEffect.createOneShot(120, android.os.VibrationEffect.DEFAULT_AMPLITUDE))
-                        } else {
-                            @Suppress("DEPRECATION")
-                            vibrator?.vibrate(120)
-                        }
-                    } catch (_: Exception) {}
-                }
-                updateTileState()
+            updateTileState()
+            return
+        }
+
+        val appContext = applicationContext
+        // Trigger scope so the work survives the panel closing; main thread for the tile calls.
+        TriggerServiceStarter.scope.launch(Dispatchers.Main) {
+            val settings = PreferencesRepository(appContext).userSettingsFlow.first()
+            if (RecordingSessionController.recordingState.value is RecordingState.Error) {
+                RecordingSessionController.resetToIdle()
+            }
+            val request = TriggerStartRequest(
+                target = TriggerTarget.VIDEO,
+                audioEnabled = settings.recordAudio,
+                facing = settings.preferredLens,
+                reason = "Quick Settings tile"
+            )
+            CaptureStartFeedback.startAndConfirm(
+                context = appContext,
+                target = TriggerTarget.VIDEO,
+                audioEnabled = settings.recordAudio,
+                vibrate = settings.discreetVibrationEnabled
+            ) {
+                launchVisibleStart(request)
             }
         }
-        updateTileState()
+    }
+
+    /**
+     * Camera/mic foreground services need a visible activity to start from, so the tile opens
+     * the invisible hand-off activity (allowed over the lock screen), which starts the service.
+     */
+    private fun launchVisibleStart(request: TriggerStartRequest): TriggerStartOutcome? {
+        val intent = TriggerLaunchActivity.notificationIntent(applicationContext, request)
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                val pending = PendingIntent.getActivity(
+                    applicationContext,
+                    TILE_REQUEST_CODE,
+                    intent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                startActivityAndCollapse(pending)
+            } else {
+                startLegacyActivityAndCollapse(intent)
+            }
+            null
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Tile could not open the hand-off activity; trying the background starter", e)
+            TriggerServiceStarter.start(applicationContext, request)
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun startLegacyActivityAndCollapse(intent: Intent) {
+        startActivityAndCollapse(intent)
+    }
+
+    private fun isRecordingOrStarting(): Boolean {
+        val state = RecordingSessionController.recordingState.value
+        return state is RecordingState.Active || state is RecordingState.Starting
     }
 
     private fun updateTileState() {
         val tile = qsTile ?: return
-        val isRecording = RecordingSessionController.isRecording
-
-        if (isRecording) {
+        if (isRecordingOrStarting()) {
             tile.state = Tile.STATE_ACTIVE
             tile.label = getString(R.string.tile_record_recording)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                tile.subtitle = "Tap to Stop"
-            }
+            tile.subtitle = getString(R.string.tile_subtitle_active)
         } else {
             tile.state = Tile.STATE_INACTIVE
             tile.label = getString(R.string.tile_record_label)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                tile.subtitle = "Silent Guard"
-            }
+            tile.subtitle = null
         }
         tile.updateTile()
+    }
+
+    private companion object {
+        const val TAG = "QuickRecordTile"
+        const val TILE_REQUEST_CODE = 9260
     }
 }

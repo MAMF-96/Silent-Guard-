@@ -19,12 +19,12 @@
     <string name="alias_shield_apex_label">Silent Shield (Apex)</string>
 
     <!-- Notification -->
-    <string name="notification_channel_name">Safety Recording Service</string>
-    <string name="notification_channel_desc">Active background safety video recording session</string>
-    <string name="notification_title_recording">Silent Guard Active</string>
-    <string name="notification_text_recording">Safety recording in progress</string>
+    <string name="notification_channel_name">Background service</string>
+    <string name="notification_channel_desc">Shown while a capture runs in the background</string>
+    <string name="notification_title_recording">Background service</string>
+    <string name="notification_text_recording">Running</string>
     <string name="notification_action_stop">Stop Recording</string>
-    <string name="notification_action_open">Open Guard</string>
+    <string name="notification_action_open">Open</string>
 
     <!-- Dashboard -->
     <string name="system_ready">SYSTEM SECURE &amp; READY</string>
@@ -41,14 +41,14 @@
     <string name="confirm_delete_message">Are you sure you want to permanently delete this safety recording?</string>
 
     <!-- Hardware Trigger Service & Emergency Alerts -->
-    <string name="trigger_channel_name">Hardware Button Guardian</string>
-    <string name="trigger_channel_desc">Listens for rapid hardware button sequences to initiate emergency alerts or recordings</string>
-    <string name="trigger_notif_title">Hardware Trigger Active</string>
+    <string name="trigger_channel_name">Background service</string>
+    <string name="trigger_channel_desc">Shown while the motion shortcut is active</string>
+    <string name="trigger_notif_title">Background service</string>
     <string name="trigger_notif_title_disguised">System Audio Enhancer</string>
-    <string name="trigger_notif_desc">Listening for emergency sequence (e.g. 3x volume clicks)</string>
+    <string name="trigger_notif_desc">Motion shortcut active</string>
     <string name="trigger_notif_desc_disguised">Sound optimization service running</string>
-    <string name="accessibility_service_description">Allows Silent Guard to detect hardware volume button press sequences even when the screen is locked or in other apps to immediately trigger safety alerts and background video recording.</string>
-    <string name="accessibility_service_label">Silent Guard volume key trigger</string>
+    <string name="accessibility_service_description">Detects short volume-button press sequences, also on the lock screen and in other apps, to start a shortcut action such as a recording. It only reads volume key presses, never blocks them, and reads no screen content.</string>
+    <string name="accessibility_service_label">Volume key shortcuts</string>
     <string name="trigger_fallback_channel_name">Pending actions</string>
     <string name="trigger_fallback_channel_desc">Asks you to tap when a background action could not start on its own</string>
     <string name="trigger_fallback_title">Tap to continue</string>
@@ -59,6 +59,17 @@
     <string name="background_setup_battery_desc">Allow Silent Guard to run unrestricted so the system does not stop the trigger in the background.</string>
     <string name="emergency_alert_title">EMERGENCY ALERT TRIGGERED</string>
     <string name="emergency_alert_desc">Silent Guard emergency protocol initiated via hardware key sequence.</string>
-    <string name="tile_record_label">Stealth Record</string>
-    <string name="tile_record_recording">Recording…</string>
+    <string name="tile_record_label">Quick action</string>
+    <string name="tile_record_recording">Quick action</string>
+    <string name="tile_subtitle_active">On – tap to stop</string>
+
+    <!-- Capture failure and protection status -->
+    <string name="capture_failed_channel_name">Failed actions</string>
+    <string name="capture_failed_channel_desc">Tells you when a shortcut could not start a recording</string>
+    <string name="capture_failed_title">Recording failed – tap to retry</string>
+    <string name="capture_failed_public_title">Action needs attention</string>
+    <string name="protection_channel_name">Background status</string>
+    <string name="protection_channel_desc">Tells you when shortcuts are enabled but not working</string>
+    <string name="protection_notif_title">Background service inactive</string>
+    <string name="protection_notif_text">Shortcuts may not work. Tap to check.</string>
 </resources>

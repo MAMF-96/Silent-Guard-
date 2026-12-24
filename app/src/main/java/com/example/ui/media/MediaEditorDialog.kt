@@ -2,7 +2,6 @@ package com.example.ui.media
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.media.MediaPlayer
 import android.net.Uri
 import android.widget.Toast
@@ -106,6 +105,7 @@ import com.example.ui.theme.GreenSuccess
 import com.example.ui.theme.LocalAppDimensions
 import com.example.ui.theme.LocalCustomTheme
 import com.example.ui.theme.RedEmergency
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -136,6 +136,8 @@ fun MediaEditorDialog(
         try {
             val plain = storageRepository.plaintextFile(recording.file)
             editable = recording.copy(filePath = plain.absolutePath)
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
             decryptFailed = true
         }
@@ -276,13 +278,13 @@ private fun PhotoEditorContent(
     val viewportBg = if (theme.isDark) Color(0xFF04060A) else Color(0xFF0F172A)
     val onPrimaryColor = if (theme.isDark) Color(0xFF0A0E17) else Color.White
 
+    val metrics = context.resources.displayMetrics
+    val previewMaxDimension = maxOf(metrics.widthPixels, metrics.heightPixels)
+
+    // recording.file is the decrypted copy, never the sealed vault file.
     LaunchedEffect(recording.id) {
-        withContext(Dispatchers.IO) {
-            try {
-                sourceBitmap = BitmapFactory.decodeFile(recording.filePath)
-            } catch (_: Exception) {
-                sourceBitmap = null
-            }
+        sourceBitmap = withContext(Dispatchers.IO) {
+            MediaProcessor.decodeSampledBitmap(recording.file, previewMaxDimension)
         }
     }
 

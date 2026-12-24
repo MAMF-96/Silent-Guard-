@@ -16,7 +16,9 @@ import com.example.R
 import com.example.data.datastore.PreferencesRepository
 import com.example.data.datastore.UserSettings
 import com.example.trigger.HardwareTriggerController
+import com.example.trigger.ProtectionStatus
 import com.example.trigger.ShakeDetector
+import com.example.trigger.TriggerConfigCache
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -25,9 +27,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
 /**
- * Lightweight "specialUse" foreground service that keeps the trigger pipeline armed while the
- * app is in the background: it keeps the detectors configured from settings and runs the
- * optional shake detector.
+ * Lightweight "specialUse" foreground service that runs the shake detector while the app is in
+ * the background. It only runs while both the trigger and shake detection are enabled.
  *
  * Volume keys are NOT detected here. In the background they come exclusively from
  * [VolumeKeyAccessibilityService] (real KeyEvents). This service never touches stream volumes,
@@ -57,7 +58,7 @@ class HardwareTriggerService : Service() {
             return
         }
 
-        if (!preferencesRepository.isHardwareTriggerEnabledFast()) {
+        if (!shouldRun(applicationContext)) {
             stopSelfCleanly(persistDisabled = false)
             return
         }
@@ -70,8 +71,9 @@ class HardwareTriggerService : Service() {
 
         settingsJob = serviceScope.launch {
             preferencesRepository.userSettingsFlow.collect { settings ->
-                if (!settings.hardwareTriggerServiceEnabled) {
-                    // The user already turned it off; nothing to persist.
+                if (!settings.hardwareTriggerServiceEnabled || !settings.shakeTriggerEnabled) {
+                    // Nothing left for this service to do; the user setting stays as it is.
+                    HardwareTriggerController.configureDetector(settings, applicationContext)
                     stopSelfCleanly(persistDisabled = false)
                 } else {
                     applySettings(settings)
@@ -81,7 +83,7 @@ class HardwareTriggerService : Service() {
     }
 
     private fun applySettings(settings: UserSettings) {
-        HardwareTriggerController.configureDetector(settings)
+        HardwareTriggerController.configureDetector(settings, applicationContext)
         val detector = shakeDetector ?: return
         if (settings.shakeTriggerEnabled) {
             detector.shakeThresholdGForce = settings.shakeSensitivityGForce
@@ -104,7 +106,7 @@ class HardwareTriggerService : Service() {
             return START_NOT_STICKY
         }
 
-        if (isStopping || !preferencesRepository.isHardwareTriggerEnabledFast()) {
+        if (isStopping || !shouldRun(applicationContext)) {
             stopSelfCleanly(persistDisabled = false)
             return START_NOT_STICKY
         }
@@ -151,6 +153,7 @@ class HardwareTriggerService : Service() {
             true
         } catch (e: Exception) {
             Log.e(TAG, "Failed to start foreground notification for trigger service", e)
+            ProtectionStatus.reportFailure("Shake detection could not start")
             false
         }
     }
@@ -167,8 +170,8 @@ class HardwareTriggerService : Service() {
         )
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("System Service")
-            .setContentText("Running in background")
+            .setContentTitle(getString(R.string.trigger_notif_title))
+            .setContentText(getString(R.string.trigger_notif_desc))
             .setSmallIcon(R.drawable.ic_transparent)
             .setContentIntent(openPendingIntent)
             .setOngoing(true)
@@ -182,10 +185,10 @@ class HardwareTriggerService : Service() {
     private fun createNotificationChannel() {
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "System Service",
+            getString(R.string.trigger_channel_name),
             NotificationManager.IMPORTANCE_MIN
         ).apply {
-            description = "System background process"
+            description = getString(R.string.trigger_channel_desc)
             setShowBadge(false)
             lockscreenVisibility = Notification.VISIBILITY_SECRET
             setSound(null, null)
@@ -223,7 +226,23 @@ class HardwareTriggerService : Service() {
         const val ACTION_START_SERVICE = "com.example.action.START_HARDWARE_TRIGGER"
         const val ACTION_STOP_SERVICE = "com.example.action.STOP_HARDWARE_TRIGGER"
 
+        /** True when the trigger and shake detection are both enabled (fast caches only). */
+        fun shouldRun(context: Context): Boolean {
+            val triggerEnabled = try {
+                PreferencesRepository(context.applicationContext).isHardwareTriggerEnabledFast()
+            } catch (e: RuntimeException) {
+                false
+            }
+            return triggerEnabled && TriggerConfigCache.isShakeEnabled(context)
+        }
+
+        /** Starts the service only if it is needed and not already running. */
         fun start(context: Context) {
+            if (HardwareTriggerController.isServiceRunning.value) return
+            if (!shouldRun(context)) {
+                Log.d(TAG, "Shake detection off; trigger service not started")
+                return
+            }
             val intent = Intent(context, HardwareTriggerService::class.java).apply {
                 action = ACTION_START_SERVICE
             }
@@ -231,10 +250,13 @@ class HardwareTriggerService : Service() {
                 context.startForegroundService(intent)
             } catch (e: android.app.ForegroundServiceStartNotAllowedException) {
                 Log.w(TAG, "Background start of HardwareTriggerService not allowed", e)
+                ProtectionStatus.reportFailure("Shake detection could not start in the background")
             } catch (e: SecurityException) {
                 Log.e(TAG, "Missing permission to start HardwareTriggerService", e)
+                ProtectionStatus.reportFailure("Shake detection could not start: permission denied")
             } catch (e: IllegalStateException) {
                 Log.e(TAG, "Failed to start HardwareTriggerService", e)
+                ProtectionStatus.reportFailure("Shake detection could not start")
             }
         }
 

@@ -4,6 +4,9 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import com.example.service.EmergencyPhotoService
+import com.example.service.RecordingService
+import com.example.storage.WipeGuard
+import com.example.trigger.CaptureAlerts
 import com.example.trigger.TriggerServiceStarter
 import com.example.trigger.TriggerStartOutcome
 import com.example.trigger.TriggerStartRequest
@@ -78,13 +81,21 @@ object EmergencyPhotoCaptureController {
     fun captureSinglePhoto(context: Context, reason: String = "Single-shot trigger") {
         Log.i(TAG, "Triggering Emergency Single-Shot Photo: $reason")
 
-        // Concurrent capture pipeline: If video recording is active, snap photo directly
-        // via the already bound ImageCapture without halting or interrupting the video stream.
-        if (com.example.recording.RecordingSessionController.isRecording || com.example.service.RecordingService.activeInstance != null) {
-            Log.i(TAG, "Active video recording session in progress. Snapping concurrent photo without interrupting video stream.")
+        if (WipeGuard.isWiping(context)) return
+
+        // While video is recording, the still must come from the recording's own camera session:
+        // a second session would interrupt the video.
+        if (RecordingService.isCapturing) {
             _photoCaptureState.value = PhotoCaptureState.Capturing(_photoCount.value, null)
-            val handled = com.example.service.RecordingService.snapPhotoDuringRecording(context)
-            if (handled) return
+            if (!RecordingService.snapPhotoDuringRecording(context)) {
+                reportFailure(context, "A photo cannot be taken during this recording.")
+            }
+            return
+        }
+
+        if (!TriggerServiceStarter.hasRequiredPermissions(context, TriggerTarget.PHOTO)) {
+            reportFailure(context, "Camera permission is required to take a photo.")
+            return
         }
 
         _photoCaptureState.value = PhotoCaptureState.Capturing(_photoCount.value, null)
@@ -102,10 +113,23 @@ object EmergencyPhotoCaptureController {
         }
     }
 
-    /** Reported by [TriggerServiceStarter] when the photo service could not be started. */
+    /** Publishes a failed photo capture; the error state clears itself. */
     fun onStartFailed(message: String) {
-        Log.e(TAG, "Emergency photo service start failed: $message")
-        _photoCaptureState.value = PhotoCaptureState.Error(message)
+        Log.e(TAG, "Emergency photo failed: $message")
+        val error = PhotoCaptureState.Error(message)
+        _photoCaptureState.value = error
+        controllerScope.launch {
+            delay(4000L)
+            if (_photoCaptureState.value === error) {
+                _photoCaptureState.value = PhotoCaptureState.Idle
+            }
+        }
+    }
+
+    /** [onStartFailed] plus a user-visible failure notification. */
+    fun reportFailure(context: Context, message: String) {
+        onStartFailed(message)
+        CaptureAlerts.notifyCaptureFailed(context, TriggerTarget.PHOTO, message)
     }
 
     fun startPhotoCapture(context: Context, reason: String = "User requested") {

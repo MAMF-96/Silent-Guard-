@@ -5,7 +5,6 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
-import android.os.SystemClock
 import kotlin.math.sqrt
 
 class ShakeDetector(
@@ -31,8 +30,13 @@ class ShakeDetector(
         sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
         accelerometer = sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
         accelerometer?.let {
-            sensorManager?.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME)
-            isListening = true
+            // Low rate plus hardware batching keeps the sensor hub from waking the CPU per sample.
+            isListening = sensorManager?.registerListener(
+                this,
+                it,
+                SensorManager.SENSOR_DELAY_UI,
+                MAX_REPORT_LATENCY_US
+            ) ?: false
         }
     }
 
@@ -46,7 +50,8 @@ class ShakeDetector(
     override fun onSensorChanged(event: SensorEvent?) {
         if (event == null || event.sensor.type != Sensor.TYPE_ACCELEROMETER) return
 
-        val now = SystemClock.elapsedRealtime()
+        // Batched events arrive late; use the sample's own time (elapsedRealtimeNanos base).
+        val now = event.timestamp / 1_000_000L
 
         // Check cooldown
         if (now - lastTriggerTime < cooldownMs) {
@@ -89,4 +94,8 @@ class ShakeDetector(
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+
+    private companion object {
+        const val MAX_REPORT_LATENCY_US = 200_000
+    }
 }

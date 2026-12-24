@@ -6,11 +6,10 @@ import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.Camera
-import androidx.camera.core.CameraSelector
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
-import com.example.recording.awaitFuture
+import androidx.camera.lifecycle.awaitInstance
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -93,8 +92,8 @@ import com.example.ui.theme.AmberStatus
 import com.example.ui.theme.LocalCustomTheme
 import com.example.ui.theme.RedEmergency
 import com.example.ui.viewmodel.CameraViewModel
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import com.example.security.AppSecurityManager
+import kotlinx.coroutines.CancellationException
 
 @Composable
 fun CameraScreen(
@@ -115,11 +114,17 @@ fun CameraScreen(
     val emergencyPhotosEnabled = userSettings.emergencyPhotosEnabled
     val photoCaptureState by viewModel.photoCaptureState.collectAsState()
     val isPhotoServiceRunning by viewModel.isPhotoServiceRunning.collectAsState()
-    val vaultPhotoCount by viewModel.vaultPhotoCount.collectAsState()
+    val realPhotoCount by viewModel.vaultPhotoCount.collectAsState()
+    // Decoy mode must not reveal the real vault contents.
+    val isDecoyMode by AppSecurityManager.isDecoyMode.collectAsState()
+    val vaultPhotoCount = if (isDecoyMode) 0 else realPhotoCount
+    val isRecordingServiceRunning by viewModel.isRecordingServiceRunning.collectAsState()
     val isPhotoCapturing = isPhotoServiceRunning || photoCaptureState is PhotoCaptureState.Capturing
 
     val isRecording = recordingState is RecordingState.Active
     val activeState = recordingState as? RecordingState.Active
+    // The recording service owns the camera from start-up until it has stopped.
+    val isCameraReserved = isRecording || isRecordingServiceRunning || recordingState is RecordingState.Starting
 
     var hasCameraPermission by remember {
         mutableStateOf(PermissionManager.hasCameraPermission(context))
@@ -152,8 +157,8 @@ fun CameraScreen(
     }
 
     // Reactive camera binding triggered whenever selected lens, permission, or recording state changes
-    LaunchedEffect(selectedLens?.id, hasCameraPermission, isRecording) {
-        if (!hasCameraPermission || isRecording || selectedLens == null) {
+    LaunchedEffect(selectedLens?.id, hasCameraPermission, isCameraReserved) {
+        if (!hasCameraPermission || isCameraReserved || selectedLens == null) {
             try {
                 currentPreviewUseCase?.let { preview ->
                     cameraProviderRef?.unbind(preview)
@@ -165,14 +170,11 @@ fun CameraScreen(
         }
 
         try {
-            val provider = ProcessCameraProvider.getInstance(context).awaitFuture(context)
+            val provider = ProcessCameraProvider.awaitInstance(context)
             cameraProviderRef = provider
 
             val currentLens = selectedLens!!
-            val selector = when {
-                currentLens.facing == CameraFacing.FRONT -> CameraSelector.DEFAULT_FRONT_CAMERA
-                else -> CameraSelector.DEFAULT_BACK_CAMERA
-            }
+            val selector = currentLens.facing.toSelector()
 
             if (provider.hasCamera(selector)) {
                 cameraStatusNotice = null
@@ -211,6 +213,8 @@ fun CameraScreen(
                 Log.w(TAG, "Camera selector not supported by hardware: ${currentLens.displayName}")
                 cameraStatusNotice = "Sensor not available on this device"
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e(TAG, "Error binding camera preview", e)
             cameraStatusNotice = "Camera in use or unavailable: ${e.localizedMessage}"

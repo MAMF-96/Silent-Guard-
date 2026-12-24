@@ -8,23 +8,12 @@ import android.util.Log
 import androidx.camera.core.CameraInfo
 import androidx.camera.core.CameraSelector
 import androidx.camera.lifecycle.ProcessCameraProvider
-import androidx.core.content.ContextCompat
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlin.coroutines.resume
+import androidx.camera.lifecycle.awaitInstance
+import kotlinx.coroutines.CancellationException
 
 class CameraCapabilities(private val context: Context) {
 
-    suspend fun getCameraProvider(): ProcessCameraProvider = suspendCancellableCoroutine { continuation ->
-        val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
-        cameraProviderFuture.addListener({
-            try {
-                val provider = cameraProviderFuture.get()
-                continuation.resume(provider)
-            } catch (e: Exception) {
-                continuation.cancel(e)
-            }
-        }, ContextCompat.getMainExecutor(context))
-    }
+    suspend fun getCameraProvider(): ProcessCameraProvider = ProcessCameraProvider.awaitInstance(context)
 
     suspend fun detectAvailableLenses(): List<LensInfo> {
         val detected = mutableListOf<LensInfo>()
@@ -32,6 +21,8 @@ class CameraCapabilities(private val context: Context) {
         // 1. Query ProcessCameraProvider
         val provider = try {
             getCameraProvider()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.w(TAG, "ProcessCameraProvider query failed", e)
             null

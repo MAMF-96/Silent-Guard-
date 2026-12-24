@@ -23,6 +23,14 @@
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
 
+    <!-- Settings lets the user pick an installed app's icon and label for the launcher disguise -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
     <application
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
@@ -52,7 +60,6 @@
             android:name=".AliasDefault"
             android:enabled="true"
             android:exported="true"
-            android:excludeFromRecents="true"
             android:icon="@mipmap/ic_launcher"
             android:roundIcon="@mipmap/ic_launcher_round"
             android:label="@string/app_name"
@@ -68,7 +75,6 @@
             android:name=".AliasCalculator"
             android:enabled="false"
             android:exported="true"
-            android:excludeFromRecents="true"
             android:icon="@drawable/ic_alias_calculator"
             android:label="@string/alias_calculator_label"
             android:targetActivity=".MainActivity">
@@ -83,7 +89,6 @@
             android:name=".AliasNotes"
             android:enabled="false"
             android:exported="true"
-            android:excludeFromRecents="true"
             android:icon="@drawable/ic_alias_notes"
             android:label="@string/alias_notes_label"
             android:targetActivity=".MainActivity">
@@ -98,7 +103,6 @@
             android:name=".AliasWeather"
             android:enabled="false"
             android:exported="true"
-            android:excludeFromRecents="true"
             android:icon="@drawable/ic_alias_weather"
             android:label="@string/alias_weather_label"
             android:targetActivity=".MainActivity">
@@ -113,7 +117,6 @@
             android:name=".AliasSettings"
             android:enabled="false"
             android:exported="true"
-            android:excludeFromRecents="true"
             android:icon="@drawable/ic_alias_settings"
             android:label="@string/alias_settings_label"
             android:targetActivity=".MainActivity">
@@ -128,7 +131,6 @@
             android:name=".AliasFiles"
             android:enabled="false"
             android:exported="true"
-            android:excludeFromRecents="true"
             android:icon="@drawable/ic_alias_files"
             android:label="@string/alias_files_label"
             android:targetActivity=".MainActivity">
@@ -143,7 +145,6 @@
             android:name=".AliasFitness"
             android:enabled="false"
             android:exported="true"
-            android:excludeFromRecents="true"
             android:icon="@drawable/ic_alias_fitness"
             android:label="@string/alias_fitness_label"
             android:targetActivity=".MainActivity">
@@ -158,7 +159,6 @@
             android:name=".AliasTasks"
             android:enabled="false"
             android:exported="true"
-            android:excludeFromRecents="true"
             android:icon="@drawable/ic_alias_tasks"
             android:label="@string/alias_tasks_label"
             android:targetActivity=".MainActivity">
@@ -173,7 +173,6 @@
             android:name=".AliasAudio"
             android:enabled="false"
             android:exported="true"
-            android:excludeFromRecents="true"
             android:icon="@drawable/ic_alias_audio"
             android:label="@string/alias_audio_label"
             android:targetActivity=".MainActivity">
@@ -188,7 +187,6 @@
             android:name=".AliasClock"
             android:enabled="false"
             android:exported="true"
-            android:excludeFromRecents="true"
             android:icon="@drawable/ic_alias_clock"
             android:label="@string/alias_clock_label"
             android:targetActivity=".MainActivity">
@@ -203,7 +201,6 @@
             android:name=".AliasCalendar"
             android:enabled="false"
             android:exported="true"
-            android:excludeFromRecents="true"
             android:icon="@drawable/ic_alias_calendar"
             android:label="@string/alias_calendar_label"
             android:targetActivity=".MainActivity">
@@ -218,7 +215,6 @@
             android:name=".AliasCalendarFlip"
             android:enabled="false"
             android:exported="true"
-            android:excludeFromRecents="true"
             android:icon="@drawable/ic_alias_calendar_flip"
             android:label="@string/alias_calendar_agenda_label"
             android:targetActivity=".MainActivity">
@@ -233,7 +229,6 @@
             android:name=".AliasShieldEmblem"
             android:enabled="false"
             android:exported="true"
-            android:excludeFromRecents="true"
             android:icon="@drawable/ic_shield_emblem"
             android:label="@string/alias_shield_emblem_label"
             android:targetActivity=".MainActivity">
@@ -248,7 +243,6 @@
             android:name=".AliasShieldApex"
             android:enabled="false"
             android:exported="true"
-            android:excludeFromRecents="true"
             android:icon="@drawable/ic_shield_apex"
             android:label="@string/alias_shield_apex_label"
             android:targetActivity=".MainActivity">
@@ -262,28 +256,28 @@
         <service
             android:name=".service.RecordingService"
             android:exported="false"
-            android:foregroundServiceType="camera|microphone" />
+            android:foregroundServiceType="camera|microphone|shortService" />
 
         <!-- Background Emergency Photo Capture Service -->
         <service
             android:name=".service.EmergencyPhotoService"
             android:exported="false"
-            android:foregroundServiceType="camera" />
+            android:foregroundServiceType="camera|shortService" />
 
         <!-- Background Emergency Audio Recording Service -->
         <service
             android:name=".service.EmergencyAudioService"
             android:exported="false"
-            android:foregroundServiceType="microphone" />
+            android:foregroundServiceType="microphone|shortService" />
 
-        <!-- Background Hardware Button Sequence Listener Service -->
+        <!-- Background shake-gesture detector (runs only while shake detection is enabled) -->
         <service
             android:name=".service.HardwareTriggerService"
             android:exported="false"
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Hardware emergency button detector and silent safety alert guardian" />
+                android:value="Detects a user-configured shake gesture in the background to start a safety recording" />
         </service>
 
         <!-- Background volume-key sequence detector (single real KeyEvent source) -->
@@ -311,7 +305,7 @@
             android:showWhenLocked="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
-        <!-- Quick Settings Stealth Record Tile -->
+        <!-- Quick Settings tile: starts a recording through the hand-off activity -->
         <service
             android:name=".service.QuickRecordTileService"
             android:exported="true"

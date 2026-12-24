@@ -1353,7 +1353,7 @@ private fun SecurityAndOptionsContent(viewModel: SettingsViewModel) {
         var confirmNewPin by remember { mutableStateOf("") }
         var pinSetupError by remember { mutableStateOf<String?>(null) }
         // Current real PIN, captured after a successful PIN-gate check and passed to the ViewModel.
-        var verifiedCurrentPin by remember { mutableStateOf("") }
+        var verifiedCurrentPin by remember { mutableStateOf(com.example.security.VerifiedPin.NotRequired) }
         val isBiometricAvailable by AppSecurityManager.isBiometricAvailable.collectAsState()
         val biometricStatusMessage by AppSecurityManager.biometricStatusMessage.collectAsState()
         var deactivationFeedback by remember { mutableStateOf<String?>(null) }
@@ -1362,9 +1362,9 @@ private fun SecurityAndOptionsContent(viewModel: SettingsViewModel) {
         val hasRealPin = settings.pinCodeHash.isNotBlank() || AppSecurityManager.hasPinConfigured(context)
 
         // Runs [action] after the user re-enters the current REAL PIN. Without a PIN there is nothing to protect.
-        fun requireRealPin(title: String, description: String, action: (String) -> Unit) {
+        fun requireRealPin(title: String, description: String, action: (com.example.security.VerifiedPin) -> Unit) {
             if (!hasRealPin) {
-                action("")
+                action(com.example.security.VerifiedPin.NotRequired)
             } else {
                 pinGateRequest = PinGateRequest(title = title, description = description, onVerified = action)
             }
@@ -1373,7 +1373,6 @@ private fun SecurityAndOptionsContent(viewModel: SettingsViewModel) {
         pinGateRequest?.let { request ->
             RealPinConfirmDialog(
                 request = request,
-                storedHashHint = settings.pinCodeHash,
                 onDismiss = { pinGateRequest = null }
             )
         }
@@ -1623,7 +1622,7 @@ private fun SecurityAndOptionsContent(viewModel: SettingsViewModel) {
                                 FilledTonalButton(
                                     onClick = {
                                         isEditingPin = false
-                                        verifiedCurrentPin = ""
+                                        verifiedCurrentPin = com.example.security.VerifiedPin.NotRequired
                                     },
                                     modifier = Modifier.weight(1f)
                                 ) {
@@ -1637,7 +1636,7 @@ private fun SecurityAndOptionsContent(viewModel: SettingsViewModel) {
                                             pinSetupError = "PINs do not match"
                                         } else {
                                             viewModel.setPinCode(enteredNewPin, verifiedCurrentPin)
-                                            verifiedCurrentPin = ""
+                                            verifiedCurrentPin = com.example.security.VerifiedPin.NotRequired
                                             enteredNewPin = ""
                                             confirmNewPin = ""
                                             isEditingPin = false
@@ -1710,7 +1709,7 @@ private fun SecurityAndOptionsContent(viewModel: SettingsViewModel) {
                                 requireRealPin(
                                     title = "Enable biometric unlock",
                                     description = "Enter your current security PIN to allow fingerprint/face unlock."
-                                ) { pin -> viewModel.setBiometricUnlockEnabled(true, pin) }
+                                ) { pin -> viewModel.setBiometricUnlockEnabled(true, pin, context as? android.app.Activity) }
                             } else {
                                 viewModel.setBiometricUnlockEnabled(false)
                             }
@@ -1892,7 +1891,7 @@ private fun SecurityAndOptionsContent(viewModel: SettingsViewModel) {
                             FilledTonalButton(
                                 onClick = {
                                     isEditingPanicPin = false
-                                    verifiedCurrentPin = ""
+                                    verifiedCurrentPin = com.example.security.VerifiedPin.NotRequired
                                 },
                                 colors = ButtonDefaults.filledTonalButtonColors(
                                     containerColor = theme.surfaceElevated,
@@ -1910,7 +1909,7 @@ private fun SecurityAndOptionsContent(viewModel: SettingsViewModel) {
                                         panicPinError = "PIN must be 4 to 8 digits."
                                     } else {
                                         viewModel.updatePanicPin(enteredPanicPin, verifiedCurrentPin)
-                                        verifiedCurrentPin = ""
+                                        verifiedCurrentPin = com.example.security.VerifiedPin.NotRequired
                                         enteredPanicPin = ""
                                         isEditingPanicPin = false
                                     }
@@ -2061,7 +2060,7 @@ private fun SecurityAndOptionsContent(viewModel: SettingsViewModel) {
                             FilledTonalButton(
                                 onClick = {
                                     isEditingDecoyPin = false
-                                    verifiedCurrentPin = ""
+                                    verifiedCurrentPin = com.example.security.VerifiedPin.NotRequired
                                 },
                                 colors = ButtonDefaults.filledTonalButtonColors(
                                     containerColor = theme.surfaceElevated,
@@ -2079,7 +2078,7 @@ private fun SecurityAndOptionsContent(viewModel: SettingsViewModel) {
                                         decoyPinError = "PIN must be 4 to 8 digits."
                                     } else {
                                         viewModel.updateDecoyPin(enteredDecoyPin, verifiedCurrentPin)
-                                        verifiedCurrentPin = ""
+                                        verifiedCurrentPin = com.example.security.VerifiedPin.NotRequired
                                         enteredDecoyPin = ""
                                         isEditingDecoyPin = false
                                     }

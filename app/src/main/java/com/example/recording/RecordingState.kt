@@ -52,9 +52,3 @@ sealed interface RecordingState {
         val message: String
     ) : RecordingState
 }
-
-sealed interface RecordingEvent {
-    data class Start(val audioEnabled: Boolean, val facing: String) : RecordingEvent
-    data class Stop(val reason: String = "User initiated") : RecordingEvent
-    data class ErrorOccurred(val error: RecordingErrorType, val message: String) : RecordingEvent
-}

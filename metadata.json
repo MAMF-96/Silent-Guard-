@@ -1,6 +1,6 @@
 {
   "name": "Silent Guard",
-  "description": "Personal safety app for discreet video, audio and photo recording with a launcher disguise and an on-device vault. Vault media is encrypted at rest with a key held in the Android Keystore; the app makes no network calls.",
+  "description": "Personal safety app for discreet video, audio and photo recording with a launcher disguise and an on-device vault. Finished recordings are sealed with AES-256-GCM using a per-file key encrypted to a vault public key; the matching private key is wrapped by a PIN-derived key bound to the Android Keystore (or by a Keystore key when no PIN is set). Media is plaintext on disk while it is being recorded and until sealing finishes; leftovers are sealed at the next app start. The app makes no network calls.",
   "requestFramePermissions": [],
   "majorCapabilities": []
 }

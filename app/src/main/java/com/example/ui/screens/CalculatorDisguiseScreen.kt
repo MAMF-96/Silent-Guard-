@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.datastore.UserSettings
 import com.example.security.AppSecurityManager
+import com.example.security.PinResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -77,29 +78,28 @@ fun CalculatorDisguiseScreen(
      * when locked out the calculator simply behaves as a calculator.
      */
     fun checkSecretPin(enteredDigits: String) {
-        val storedRealHash = if (userSettings.pinCodeHash.isNotBlank()) {
-            userSettings.pinCodeHash
-        } else {
-            AppSecurityManager.getCachedPinHash(context)
-        }
-        if (storedRealHash.isBlank()) {
+        if (!AppSecurityManager.hasPinConfigured(context)) {
             // Failsafe: if no security PIN configured, unlock immediately to never trap user
             onSecretUnlock()
             return
         }
         if (isCheckingPin) return
         isCheckingPin = true
+        val chars = enteredDigits.toCharArray()
         scope.launch {
             val outcome = withContext(Dispatchers.Default) {
-                AppSecurityManager.evaluatePinEntry(enteredDigits, storedRealHash, context)
+                try {
+                    AppSecurityManager.evaluatePinEntry(context, chars)
+                } finally {
+                    chars.fill('\u0000')
+                }
             }
             isCheckingPin = false
             when (outcome) {
-                AppSecurityManager.UnlockType.REAL_UNLOCKED,
-                AppSecurityManager.UnlockType.DECOY_UNLOCKED,
-                AppSecurityManager.UnlockType.PANIC_WIPE_TRIGGERED -> onSecretUnlock()
-                AppSecurityManager.UnlockType.FAILED,
-                AppSecurityManager.UnlockType.LOCKED_OUT -> Unit
+                is PinResult.Unlocked,
+                PinResult.PanicWiped -> onSecretUnlock()
+                is PinResult.Failed,
+                is PinResult.LockedOut -> Unit
             }
         }
     }
@@ -168,7 +168,7 @@ fun CalculatorDisguiseScreen(
     }
 
     fun onEquals() {
-        // Secret PIN: "=" pressed right after typing 4-8 digits with no pending operation.
+        // Secret PIN: "=" pressed right after typing 4-12 digits with no pending operation.
         if (previousValue == null && pendingOperator == null && AppSecurityManager.isValidPinFormat(digitBuffer)) {
             val candidate = digitBuffer
             digitBuffer = ""
@@ -225,9 +225,7 @@ fun CalculatorDisguiseScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            val storedRealHash = remember(userSettings.pinCodeHash) {
-                if (userSettings.pinCodeHash.isNotBlank()) userSettings.pinCodeHash else AppSecurityManager.getCachedPinHash(context)
-            }
+            val hasRealPin = remember(userSettings.pinCodeHash) { AppSecurityManager.hasPinConfigured(context) }
             Text(
                 text = "Calculator",
                 color = Color(0xFF7E8492),
@@ -235,7 +233,7 @@ fun CalculatorDisguiseScreen(
                 fontFamily = FontFamily.SansSerif,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.clickable {
-                    if (storedRealHash.isBlank()) {
+                    if (!hasRealPin) {
                         onSecretUnlock()
                     }
                 }

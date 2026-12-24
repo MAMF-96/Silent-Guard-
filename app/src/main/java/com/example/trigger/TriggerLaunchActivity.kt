@@ -4,6 +4,8 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 
 /**
@@ -15,8 +17,15 @@ class TriggerLaunchActivity : Activity() {
 
     private var handled = false
 
+    private val finishHandler = Handler(Looper.getMainLooper())
+    private val finishRunnable = Runnable { if (!isFinishing) finish() }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // With the screen off or locked an activity is never resumed, so the capture could
+        // not start. Show over the keyguard and turn the screen on just long enough to start.
+        setShowWhenLocked(true)
+        setTurnScreenOn(true)
         handled = savedInstanceState?.getBoolean(STATE_HANDLED, false) ?: false
     }
 
@@ -31,8 +40,17 @@ class TriggerLaunchActivity : Activity() {
         if (!handled) {
             handled = true
             handleRequest()
+            // Stay visible briefly: camera/mic access is granted only while the app is
+            // visible when the service reaches startForeground().
+            finishHandler.postDelayed(finishRunnable, VISIBLE_HOLD_MS)
+        } else {
+            finish()
         }
-        finish()
+    }
+
+    override fun onDestroy() {
+        finishHandler.removeCallbacks(finishRunnable)
+        super.onDestroy()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -43,8 +61,14 @@ class TriggerLaunchActivity : Activity() {
     private fun handleRequest() {
         TriggerServiceStarter.cancelFallbackNotification(applicationContext)
         val fromNotification = intent?.getBooleanExtra(EXTRA_FROM_NOTIFICATION, false) ?: false
-        val request = TriggerServiceStarter.consumePendingRequest()
-            ?: if (fromNotification) requestFromIntent(intent) else null
+        // An explicit request (notification or tile tap) wins over a stale background one.
+        val explicit = if (fromNotification) requestFromIntent(intent) else null
+        val request = if (explicit != null) {
+            TriggerServiceStarter.discardPendingRequest(explicit.target)
+            explicit
+        } else {
+            TriggerServiceStarter.consumePendingRequest()
+        }
         if (request == null) {
             Log.d(TAG, "No pending trigger request; nothing to start")
             return
@@ -56,6 +80,7 @@ class TriggerLaunchActivity : Activity() {
     companion object {
         private const val TAG = "TriggerLaunchActivity"
         private const val STATE_HANDLED = "state_handled"
+        private const val VISIBLE_HOLD_MS = 1500L
         private const val EXTRA_TARGET = "com.example.trigger.extra.TARGET"
         private const val EXTRA_AUDIO_ENABLED = "com.example.trigger.extra.AUDIO_ENABLED"
         private const val EXTRA_FACING = "com.example.trigger.extra.FACING"

@@ -12,13 +12,12 @@ import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import android.util.Log
-import android.util.Size
+import android.util.Range
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
-import androidx.camera.core.resolutionselector.ResolutionSelector
-import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.lifecycle.awaitInstance
 import androidx.camera.video.FallbackStrategy
 import androidx.camera.video.FileOutputOptions
 import androidx.camera.video.Quality
@@ -34,13 +33,25 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import com.example.MainActivity
 import com.example.R
+import com.example.camera.CameraFacing
+import com.example.camera.EmergencyPhotoCaptureController
+import com.example.camera.PhotoQualityOption
+import com.example.camera.VideoQualityOption
+import com.example.camera.buildStillCapture
+import com.example.camera.videoQualityLadder
 import com.example.data.datastore.PreferencesRepository
 import com.example.permissions.PermissionManager
 import com.example.recording.RecordingErrorType
 import com.example.recording.RecordingSessionController
 import com.example.recording.RecordingState
-import com.example.recording.awaitFuture
+import com.example.recording.satisfyForegroundContract
+import com.example.recording.settingsOrDefault
 import com.example.storage.StorageRepository
+import com.example.storage.WipeGuard
+import com.example.trigger.CaptureAlerts
+import com.example.trigger.TriggerTarget
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -48,7 +59,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -63,14 +73,33 @@ class RecordingService : Service(), LifecycleOwner {
     private val lifecycleRegistry = LifecycleRegistry(this)
     override val lifecycle: Lifecycle get() = lifecycleRegistry
 
-    private val serviceScope = CoroutineScope(Dispatchers.Main + Job())
+    private val exceptionHandler = CoroutineExceptionHandler { _, error ->
+        Log.e(TAG, "Unhandled failure in recording coroutine", error)
+        if (sessionActive) {
+            endSessionWithError(
+                RecordingState.Error(
+                    RecordingErrorType.UNKNOWN,
+                    "Recording failed: ${error.localizedMessage ?: "Unknown error"}"
+                )
+            )
+        }
+    }
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main + exceptionHandler)
     private var durationTickerJob: Job? = null
+    private var initJob: Job? = null
 
     // Survives serviceScope cancellation so vault sealing of the last segment can finish.
     private val sealScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val sealJobs = mutableListOf<Job>()
     private var foregroundStarted = false
+    private var foregroundType = 0
+    // True from an accepted START until termination begins.
     private var sessionActive = false
+    // Bumped for every session, so late callbacks of an older one cannot affect the current one.
+    private var sessionGeneration = 0
+    private var latestStartId = 0
+    // A START received while the current session was still stopping: audio flag and facing.
+    private var pendingRestart: Pair<Boolean, CameraFacing>? = null
     private var recoveryAttempts = 0
     private var pendingError: RecordingState.Error? = null
 
@@ -87,11 +116,16 @@ class RecordingService : Service(), LifecycleOwner {
     private var sessionStartTimeMs: Long = 0L
     private var segmentStartTimeMs: Long = 0L
     private var audioEnabled: Boolean = true
-    private var facing: String = "BACK"
+    private var facing: CameraFacing = CameraFacing.BACK
     private var configuredSegmentDurationSec: Int = 0
     private var isRotatingSegment: Boolean = false
     private var isStoppingSession: Boolean = false
-    private var configuredVideoQuality: com.example.camera.VideoQualityOption = com.example.camera.VideoQualityOption.HD_720P
+    private var configuredVideoQuality: VideoQualityOption = VideoQualityOption.HD_720P
+    private var configuredVideoFps: Int = 30
+    private var configuredPhotoQuality: PhotoQualityOption = PhotoQualityOption.MAX
+    private var configuredJpegQuality: Int = 90
+    private var vaultUsedBytes: Long = 0L
+    private var lastStorageCheckMs: Long = 0L
     private var wakeLock: PowerManager.WakeLock? = null
     private var isVideoTrackStarted: Boolean = false
     private var firstFrameRecorded: Boolean = false
@@ -115,87 +149,131 @@ class RecordingService : Service(), LifecycleOwner {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val action = intent?.action ?: ACTION_START_RECORDING
-
-        if (action == ACTION_START_RECORDING && !sessionActive) {
-            audioEnabled = intent?.getBooleanExtra(EXTRA_AUDIO_ENABLED, true) ?: true
-            facing = intent?.getStringExtra(EXTRA_FACING) ?: "BACK"
-        }
-
-        // A stop request with nothing running is delivered via startService(); nothing to promote.
-        if (action == ACTION_STOP_RECORDING && !sessionActive && !foregroundStarted) {
-            stopSelf()
+        latestStartId = startId
+        // A null intent means the system recreated the service: never start recording from it.
+        if (intent == null) {
+            if (!sessionActive) stopSelf(startId)
             return START_NOT_STICKY
         }
 
-        // Always satisfy the startForegroundService() contract first, before any early stopSelf().
-        if (!ensureForeground()) {
-            stopSelf()
-            return START_NOT_STICKY
-        }
-
-        when (action) {
+        when (intent.action ?: ACTION_START_RECORDING) {
             ACTION_START_RECORDING -> {
-                if (sessionActive) {
-                    Log.i(TAG, "START ignored: a recording session is already active or starting")
+                val audio = intent.getBooleanExtra(EXTRA_AUDIO_ENABLED, true)
+                val requestedFacing = CameraFacing.fromPreference(intent.getStringExtra(EXTRA_FACING))
+                if (!sessionActive) {
+                    beginSession(audio, requestedFacing)
                 } else {
-                    startRecordingSession()
+                    // Every startForegroundService() call must be answered.
+                    reassertForeground()
+                    if (WipeGuard.isWiping(this)) {
+                        stopRecordingSession("Vault wipe in progress")
+                    } else if (isStoppingSession) {
+                        pendingRestart = audio to requestedFacing
+                    } else {
+                        Log.i(TAG, "START ignored: a recording session is already active or starting")
+                    }
                 }
             }
+            // Stop requests arrive through startService(), so there is nothing to promote.
             ACTION_STOP_RECORDING -> {
-                val reason = intent?.getStringExtra(EXTRA_REASON) ?: "User stopped"
+                pendingRestart = null
                 if (sessionActive) {
-                    stopRecordingSession(reason)
-                } else {
-                    try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Exception) {}
-                    stopSelf()
+                    stopRecordingSession(intent.getStringExtra(EXTRA_REASON) ?: "User stopped")
+                } else if (!foregroundStarted) {
+                    stopSelf(startId)
                 }
             }
             ACTION_TAKE_PHOTO_DURING_RECORDING -> {
-                if (sessionActive) snapStillPhoto()
+                if (sessionActive) {
+                    snapStillPhoto()
+                } else if (!foregroundStarted) {
+                    stopSelf(startId)
+                }
             }
         }
 
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
-    /**
-     * Posts the foreground notification with a type the service is currently allowed to use.
-     * Returns false when it could not be promoted (error state already published).
-     */
-    private fun ensureForeground(): Boolean {
-        if (foregroundStarted) return true
-        var type = 0
-        if (PermissionManager.hasCameraPermission(this)) {
-            type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
+    private fun beginSession(requestedAudio: Boolean, requestedFacing: CameraFacing) {
+        sessionGeneration++
+        if (WipeGuard.isWiping(this)) {
+            Log.w(TAG, "Recording refused: vault wipe in progress")
+            answerForegroundRequest()
+            RecordingSessionController.resetToIdle()
+            stopForegroundAndSelf()
+            return
         }
-        if (audioEnabled && PermissionManager.hasAudioPermission(this)) {
-            type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+
+        facing = requestedFacing
+        audioEnabled = requestedAudio && PermissionManager.hasAudioPermission(this)
+
+        if (!PermissionManager.hasCameraPermission(this)) {
+            failStart(RecordingErrorType.PERMISSION_DENIED, "Camera permission is required to record.")
+            return
         }
-        if (type == 0) {
-            Log.w(TAG, "Camera permission missing; cannot enter foreground with a camera type")
-            RecordingSessionController.updateState(
-                RecordingState.Error(
-                    RecordingErrorType.PERMISSION_DENIED,
-                    "Camera permission is required to record."
-                )
-            )
-            return false
+        if (!promoteToForeground()) {
+            failStart(RecordingErrorType.SERVICE_RESTRICTED, "Android blocked foreground recording.")
+            return
         }
-        return try {
-            startForeground(NOTIFICATION_ID, buildNotification("Starting safety recording...", 0L), type)
-            foregroundStarted = true
-            true
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to start foreground service", e)
-            RecordingSessionController.updateState(
-                RecordingState.Error(
-                    RecordingErrorType.SERVICE_RESTRICTED,
-                    "Android restricted foreground recording: ${e.localizedMessage ?: "Blocked"}"
-                )
-            )
-            false
+        startRecordingSession()
+    }
+
+    /** Enters the foreground, dropping the microphone type (and audio) if Android refuses it. */
+    private fun promoteToForeground(): Boolean {
+        val camera = ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
+        val withMic = camera or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+        val types = if (audioEnabled) listOf(withMic, camera) else listOf(camera)
+        for (type in types) {
+            try {
+                startForeground(NOTIFICATION_ID, buildNotification("Starting safety recording...", 0L), type)
+                foregroundStarted = true
+                foregroundType = type
+                if (type == camera) audioEnabled = false
+                return true
+            } catch (e: RuntimeException) {
+                Log.e(TAG, "Failed to start foreground service with type $type", e)
+            }
         }
+        return false
+    }
+
+    private fun reassertForeground() {
+        try {
+            startForeground(NOTIFICATION_ID, buildNotification("Recording active", 0L), foregroundType)
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Could not refresh the foreground state", e)
+        }
+    }
+
+    /** Answers a startForegroundService() call for a session that will not run. */
+    private fun answerForegroundRequest() {
+        val heldType = if (PermissionManager.hasAudioPermission(this)) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+        } else {
+            0
+        }
+        val notification = buildNotification("Stopping", 0L)
+        if (satisfyForegroundContract(NOTIFICATION_ID, notification, heldType)) foregroundStarted = true
+    }
+
+    private fun failStart(type: RecordingErrorType, message: String) {
+        answerForegroundRequest()
+        publishFailure(RecordingState.Error(type, message))
+        RecordingSessionController.setServiceRunning(false)
+        stopForegroundAndSelf()
+    }
+
+    private fun publishFailure(error: RecordingState.Error) {
+        RecordingSessionController.updateState(error)
+        CaptureAlerts.notifyCaptureFailed(this, TriggerTarget.VIDEO, error.message)
+    }
+
+    private fun stopForegroundAndSelf() {
+        try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Exception) {}
+        foregroundStarted = false
+        // Keeps the service alive when a newer command is still waiting to be delivered.
+        stopSelfResult(latestStartId)
     }
 
     private fun releaseWakeLock() {
@@ -209,8 +287,20 @@ class RecordingService : Service(), LifecycleOwner {
         sessionActive = true
         recoveryAttempts = 0
         pendingError = null
+        pendingRestart = null
         isStoppingSession = false
-        isTerminating = false
+        isRotatingSegment = false
+        isVideoTrackStarted = false
+        firstFrameRecorded = false
+        activeRecording = null
+        sessionId = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        currentSegmentIndex = 1
+        sessionStartTimeMs = System.currentTimeMillis()
+        segmentStartTimeMs = sessionStartTimeMs
+        vaultUsedBytes = 0L
+        lastStorageCheckMs = 0L
+        RecordingSessionController.setServiceRunning(true)
+        RecordingSessionController.updateState(RecordingState.Starting)
 
         // Acquire WakeLock to keep recording running uninterrupted when screen is off
         releaseWakeLock()
@@ -229,30 +319,29 @@ class RecordingService : Service(), LifecycleOwner {
         }
 
         // Initialize Camera and Storage
-        serviceScope.launch {
-            // Check storage first
-            if (!storageRepository.hasStorageForRecording()) {
-                endSessionWithError(
-                    RecordingState.Error(
-                        RecordingErrorType.STORAGE_FULL,
-                        "Storage quota reached or device space critically low."
-                    )
-                )
-                return@launch
-            }
-
-            // Read preferences
-            val settings = preferencesRepository.userSettingsFlow.first()
-            configuredSegmentDurationSec = if (settings.segmentDurationSec <= 0) 0 else settings.segmentDurationSec
-            configuredVideoQuality = settings.videoQuality
-
-            sessionId = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-            currentSegmentIndex = 1
-            sessionStartTimeMs = System.currentTimeMillis()
-            isRotatingSegment = false
-
+        initJob = serviceScope.launch {
             try {
+                // Check storage first
+                if (!storageRepository.hasStorageForRecording()) {
+                    endSessionWithError(
+                        RecordingState.Error(
+                            RecordingErrorType.STORAGE_FULL,
+                            "Storage quota reached or device space critically low."
+                        )
+                    )
+                    return@launch
+                }
+
+                val settings = preferencesRepository.settingsOrDefault()
+                configuredSegmentDurationSec = if (settings.segmentDurationSec <= 0) 0 else settings.segmentDurationSec
+                configuredVideoQuality = settings.videoQuality
+                configuredVideoFps = settings.videoFps
+                configuredPhotoQuality = settings.photoQuality
+                configuredJpegQuality = settings.jpegQuality
+
                 initCameraAndStartSegment()
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to initialize CameraX for recording", e)
                 endSessionWithError(
@@ -267,8 +356,9 @@ class RecordingService : Service(), LifecycleOwner {
 
     /** Ends the session and leaves [error] as the final published state. */
     private fun endSessionWithError(error: RecordingState.Error) {
+        if (!sessionActive) return
         pendingError = error
-        RecordingSessionController.updateState(error)
+        publishFailure(error)
         if (isStoppingSession) {
             completeServiceTermination()
         } else {
@@ -276,15 +366,16 @@ class RecordingService : Service(), LifecycleOwner {
         }
     }
 
-    private suspend fun initCameraAndStartSegment() {
-        cameraProvider = ProcessCameraProvider.getInstance(this).awaitFuture(this)
+    private fun failSession(type: RecordingErrorType, message: String) {
+        endSessionWithError(RecordingState.Error(type, message))
+    }
 
-        val provider = cameraProvider ?: return
-        var cameraSelector = if (facing.equals("FRONT", ignoreCase = true)) {
-            CameraSelector.DEFAULT_FRONT_CAMERA
-        } else {
-            CameraSelector.DEFAULT_BACK_CAMERA
-        }
+    private suspend fun initCameraAndStartSegment() {
+        val provider = ProcessCameraProvider.awaitInstance(this)
+        // A stop may have arrived while waiting; do not reopen the camera after it.
+        if (!sessionActive || isStoppingSession) return
+        cameraProvider = provider
+        var cameraSelector = facing.toSelector()
 
         if (!provider.hasCamera(cameraSelector)) {
             if (provider.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA)) {
@@ -315,11 +406,16 @@ class RecordingService : Service(), LifecycleOwner {
 
     @SuppressLint("MissingPermission")
     private fun startNewSegmentRecording() {
-        if (isStoppingSession) return
+        if (!sessionActive || isStoppingSession) return
+        if (WipeGuard.isWiping(this)) {
+            stopRecordingSession("Vault wipe in progress")
+            return
+        }
+        val generation = sessionGeneration
 
         val vc = videoCapture ?: run {
             Log.e(TAG, "VideoCapture is null when starting segment $currentSegmentIndex")
-            stopRecordingSession("Camera not available")
+            failSession(RecordingErrorType.CAMERA_UNAVAILABLE, "Camera not available.")
             return
         }
 
@@ -344,7 +440,7 @@ class RecordingService : Service(), LifecycleOwner {
             }
 
             if (pendingRecording == null) {
-                stopRecordingSession("Recorder initialization failed")
+                failSession(RecordingErrorType.INITIALIZATION_FAILED, "Recorder initialization failed.")
                 return
             }
 
@@ -354,89 +450,29 @@ class RecordingService : Service(), LifecycleOwner {
             }
 
             activeRecording = pendingRecording.start(ContextCompat.getMainExecutor(this)) { event ->
+                val isCurrent = generation == sessionGeneration && sessionActive
                 when (event) {
                     is VideoRecordEvent.Start -> {
-                        isVideoTrackStarted = true
-                        firstFrameRecorded = false
-                        segmentStartTimeMs = System.currentTimeMillis()
-                        isRotatingSegment = false
-                        Log.i(TAG, "Segment $currentSegmentIndex recording started")
-                        startTicker()
+                        if (isCurrent) {
+                            isVideoTrackStarted = true
+                            firstFrameRecorded = false
+                            segmentStartTimeMs = System.currentTimeMillis()
+                            isRotatingSegment = false
+                            Log.i(TAG, "Segment $currentSegmentIndex recording started")
+                            CaptureAlerts.clearCaptureFailed(this, TriggerTarget.VIDEO)
+                            startTicker()
+                        }
                     }
                     is VideoRecordEvent.Status -> {
-                        firstFrameRecorded = true
+                        if (isCurrent) firstFrameRecorded = true
                     }
                     is VideoRecordEvent.Finalize -> {
-                        isVideoTrackStarted = false
-                        firstFrameRecorded = false
-                        activeRecording = null
-
-                        val hasData = segmentFile.exists() && segmentFile.length() > 0L
-                        if (hasData) {
-                            Log.i(TAG, "Segment $currentSegmentIndex saved successfully (${segmentFile.length()} bytes)")
-                            sealInBackground(segmentFile)
-                        } else {
-                            Log.w(TAG, "Segment $currentSegmentIndex produced no data. Cleaning up empty file.")
-                            try { segmentFile.delete() } catch (_: Exception) {}
-                        }
-
+                        // The file is kept even when its session has already ended.
+                        keepSegment(segmentFile)
                         if (event.hasError()) {
                             Log.e(TAG, "Video recording finalized with error: ${event.error}")
                         }
-
-                        if (isStoppingSession) {
-                            // Video file output is completely flushed and saved cleanly
-                            completeServiceTermination()
-                        } else if (isRotatingSegment) {
-                            serviceScope.launch {
-                                delay(400) // Allow CameraX recorder to cleanly transition to IDLE state
-                                if (!storageRepository.hasStorageForRecording()) {
-                                    stopRecordingSession("Storage quota reached")
-                                    return@launch
-                                }
-                                currentSegmentIndex++
-                                startNewSegmentRecording()
-                            }
-                        } else if (event.hasError()) {
-                            // Interruption (such as screen off or source inactive)
-                            if (System.currentTimeMillis() - segmentStartTimeMs > RECOVERY_RESET_AFTER_MS) {
-                                recoveryAttempts = 0 // the last segment ran healthily
-                            }
-                            recoveryAttempts++
-                            if (recoveryAttempts > MAX_RECOVERY_ATTEMPTS) {
-                                Log.e(TAG, "Giving up after $MAX_RECOVERY_ATTEMPTS recovery attempts (error ${event.error})")
-                                endSessionWithError(
-                                    RecordingState.Error(
-                                        RecordingErrorType.CAMERA_UNAVAILABLE,
-                                        "Recording stopped: the camera kept failing (code ${event.error})."
-                                    )
-                                )
-                            } else {
-                                Log.w(TAG, "Interrupted finalize (error ${event.error}). Recovery attempt $recoveryAttempts/$MAX_RECOVERY_ATTEMPTS...")
-                                serviceScope.launch {
-                                    delay(1200L * (1L shl (recoveryAttempts - 1)))
-                                    if (!isStoppingSession) {
-                                        try {
-                                            rebindVideoCapture()
-                                            currentSegmentIndex++
-                                            startNewSegmentRecording()
-                                        } catch (e: Exception) {
-                                            Log.w(TAG, "Could not recover camera stream. Finalizing session.", e)
-                                            completeServiceTermination()
-                                        }
-                                    }
-                                }
-                            }
-                        } else {
-                            // Natural recorder rotation or auto-split
-                            serviceScope.launch {
-                                delay(300)
-                                if (!isStoppingSession) {
-                                    currentSegmentIndex++
-                                    startNewSegmentRecording()
-                                }
-                            }
-                        }
+                        if (isCurrent) onSegmentFinalized(event, generation)
                     }
                 }
             }
@@ -452,13 +488,85 @@ class RecordingService : Service(), LifecycleOwner {
         }
     }
 
+    private fun keepSegment(segmentFile: File) {
+        if (segmentFile.exists() && segmentFile.length() > 0L) {
+            Log.i(TAG, "Segment saved (${segmentFile.length()} bytes)")
+            sealInBackground(segmentFile)
+        } else {
+            Log.w(TAG, "Segment produced no data. Cleaning up empty file.")
+            try { segmentFile.delete() } catch (_: Exception) {}
+        }
+    }
+
+    private fun onSegmentFinalized(event: VideoRecordEvent.Finalize, generation: Int) {
+        isVideoTrackStarted = false
+        firstFrameRecorded = false
+        activeRecording = null
+
+        if (isStoppingSession) {
+            // Video file output is completely flushed and saved cleanly
+            completeServiceTermination()
+        } else if (event.error == VideoRecordEvent.Finalize.ERROR_INSUFFICIENT_STORAGE) {
+            failSession(RecordingErrorType.STORAGE_FULL, "Recording stopped: the device is out of storage.")
+        } else if (isRotatingSegment) {
+            serviceScope.launch {
+                delay(400) // Allow CameraX recorder to cleanly transition to IDLE state
+                if (!isCurrentSession(generation)) return@launch
+                if (!storageRepository.hasStorageForRecording()) {
+                    failSession(RecordingErrorType.STORAGE_FULL, "Recording stopped: storage quota reached.")
+                    return@launch
+                }
+                if (!isCurrentSession(generation)) return@launch
+                currentSegmentIndex++
+                startNewSegmentRecording()
+            }
+        } else if (event.hasError()) {
+            // Interruption (such as screen off or source inactive)
+            if (System.currentTimeMillis() - segmentStartTimeMs > RECOVERY_RESET_AFTER_MS) {
+                recoveryAttempts = 0 // the last segment ran healthily
+            }
+            recoveryAttempts++
+            if (recoveryAttempts > MAX_RECOVERY_ATTEMPTS) {
+                Log.e(TAG, "Giving up after $MAX_RECOVERY_ATTEMPTS recovery attempts (error ${event.error})")
+                failSession(
+                    RecordingErrorType.CAMERA_UNAVAILABLE,
+                    "Recording stopped: the camera kept failing (code ${event.error})."
+                )
+            } else {
+                Log.w(TAG, "Interrupted finalize (error ${event.error}). Recovery attempt $recoveryAttempts/$MAX_RECOVERY_ATTEMPTS...")
+                serviceScope.launch {
+                    delay(1200L * (1L shl (recoveryAttempts - 1)))
+                    if (!isCurrentSession(generation)) return@launch
+                    try {
+                        rebindVideoCapture()
+                        currentSegmentIndex++
+                        startNewSegmentRecording()
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Could not recover camera stream. Finalizing session.", e)
+                        failSession(
+                            RecordingErrorType.CAMERA_UNAVAILABLE,
+                            "Recording stopped: the camera could not be recovered."
+                        )
+                    }
+                }
+            }
+        } else {
+            // Natural recorder rotation or auto-split
+            serviceScope.launch {
+                delay(300)
+                if (!isCurrentSession(generation)) return@launch
+                currentSegmentIndex++
+                startNewSegmentRecording()
+            }
+        }
+    }
+
+    private fun isCurrentSession(generation: Int): Boolean =
+        generation == sessionGeneration && sessionActive && !isStoppingSession
+
     private fun rebindVideoCapture() {
         val provider = cameraProvider ?: return
-        val cameraSelector = if (facing.equals("FRONT", ignoreCase = true)) {
-            CameraSelector.DEFAULT_FRONT_CAMERA
-        } else {
-            CameraSelector.DEFAULT_BACK_CAMERA
-        }
+        val cameraSelector = facing.toSelector()
         if (!bindRecordingUseCases(provider, cameraSelector)) {
             throw IllegalStateException("Camera could not be re-bound at any supported quality")
         }
@@ -476,43 +584,35 @@ class RecordingService : Service(), LifecycleOwner {
             Log.e(TAG, "Camera info unavailable", e)
             return false
         }
-        val candidates = qualityCandidates(cameraInfo)
-        for (quality in candidates) {
+        val frameRates = listOf(configuredVideoFps.takeIf { it > 0 }, null).distinct()
+        for (quality in qualityCandidates(cameraInfo)) {
             for (withStills in listOf(true, false)) {
-                val recorder = Recorder.Builder()
-                    .setQualitySelector(
-                        QualitySelector.from(quality, FallbackStrategy.lowerQualityOrHigherThan(Quality.LOWEST))
-                    )
-                    .build()
-                val vc = VideoCapture.withOutput(recorder)
-                val ic = if (withStills) {
-                    ImageCapture.Builder()
-                        .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
-                        .setResolutionSelector(
-                            ResolutionSelector.Builder()
-                                .setResolutionStrategy(
-                                    ResolutionStrategy(
-                                        Size(1920, 1080),
-                                        ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER
-                                    )
-                                )
-                                .build()
-                        )
-                        .build()
-                } else null
-                try {
-                    unbindOwnUseCases(provider)
-                    if (ic != null) {
-                        provider.bindToLifecycle(this, cameraSelector, vc, ic)
-                    } else {
-                        provider.bindToLifecycle(this, cameraSelector, vc)
+                for (fps in frameRates) {
+                    try {
+                        val recorder = Recorder.Builder()
+                            .setQualitySelector(
+                                QualitySelector.from(quality, FallbackStrategy.lowerQualityOrHigherThan(Quality.LOWEST))
+                            )
+                            .build()
+                        val builder = VideoCapture.Builder(recorder)
+                        if (fps != null) builder.setTargetFrameRate(Range(fps, fps))
+                        val vc = builder.build()
+                        val ic = if (withStills) {
+                            buildStillCapture(configuredPhotoQuality, configuredJpegQuality, limitTo1080p = true)
+                        } else null
+                        unbindOwnUseCases(provider)
+                        if (ic != null) {
+                            provider.bindToLifecycle(this, cameraSelector, vc, ic)
+                        } else {
+                            provider.bindToLifecycle(this, cameraSelector, vc)
+                        }
+                        videoCapture = vc
+                        imageCapture = ic
+                        Log.i(TAG, "Bound recording at quality=$quality stills=$withStills fps=$fps")
+                        return true
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Bind failed at quality=$quality stills=$withStills fps=$fps, degrading", e)
                     }
-                    videoCapture = vc
-                    imageCapture = ic
-                    Log.i(TAG, "Bound recording at quality=$quality stills=$withStills")
-                    return true
-                } catch (e: Exception) {
-                    Log.w(TAG, "Bind failed at quality=$quality stills=$withStills, degrading", e)
                 }
             }
         }
@@ -531,17 +631,14 @@ class RecordingService : Service(), LifecycleOwner {
     }
 
     /**
-     * Concurrent capture pipeline: Snaps a full still photo using the already-bound ImageCapture use case
-     * directly during an active video recording session without halting or interrupting the video stream.
+     * Takes a still from the recording's own camera session without interrupting the video.
+     * Returns false when this session cannot take one; later failures go to [onError].
      */
-    fun snapStillPhoto(
-        onSaved: (File) -> Unit = {},
-        onError: (Exception) -> Unit = {}
-    ) {
+    fun snapStillPhoto(onError: (Exception) -> Unit = {}): Boolean {
+        if (!sessionActive || isStoppingSession || WipeGuard.isWiping(this)) return false
         val capture = imageCapture ?: run {
-            Log.e(TAG, "ImageCapture use case not ready in active video session")
-            onError(IllegalStateException("ImageCapture not available in active recording session"))
-            return
+            Log.w(TAG, "No still capture available in this video session")
+            return false
         }
 
         try {
@@ -557,9 +654,10 @@ class RecordingService : Service(), LifecycleOwner {
                         sealScope.launch {
                             val finalFile = sealQuietly(photoFile)
                             withContext(Dispatchers.Main) {
-                                com.example.camera.EmergencyPhotoCaptureController.onPhotoSaved(finalFile)
-                                storageRepository.refreshPhotoCount()
-                                onSaved(finalFile)
+                                if (finalFile.exists()) {
+                                    storageRepository.refreshPhotoCount()
+                                    EmergencyPhotoCaptureController.onPhotoSaved(finalFile)
+                                }
                             }
                         }
                     }
@@ -574,71 +672,83 @@ class RecordingService : Service(), LifecycleOwner {
             Log.e(TAG, "Failed initiating concurrent photo capture", e)
             onError(e)
         }
+        return true
     }
 
     private fun startTicker() {
         durationTickerJob?.cancel()
         durationTickerJob = serviceScope.launch {
             while (isActive && !isStoppingSession) {
-                val now = System.currentTimeMillis()
-                val totalElapsed = now - sessionStartTimeMs
-                val segmentElapsed = now - segmentStartTimeMs
-
-                // Rotate segment only if a finite duration is configured (> 0) and not currently rotating
-                val recording = activeRecording
-                if (configuredSegmentDurationSec > 0 && !isRotatingSegment && isVideoTrackStarted && recording != null && segmentElapsed >= configuredSegmentDurationSec * 1000L) {
-                    isRotatingSegment = true
-                    Log.i(TAG, "Segment duration ($configuredSegmentDurationSec s) reached. Finalizing segment $currentSegmentIndex...")
-                    try {
-                        recording.stop()
-                    } catch (e: Exception) {
-                        Log.w(TAG, "Error stopping active recording for rotation", e)
-                        isRotatingSegment = false
-                    }
+                // A failed tick must not end segment rotation or the quota guard.
+                try {
+                    tick()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "Recording status update failed", e)
                 }
-
-                // Check storage quota every 5 seconds
-                if ((totalElapsed / 1000) % 5L == 0L) {
-                    val status = storageRepository.getStorageStatus()
-                    if (status.quotaExceeded) {
-                        endSessionWithError(
-                            RecordingState.Error(
-                                RecordingErrorType.STORAGE_FULL,
-                                "Recording halted: Storage limit reached."
-                            )
-                        )
-                        break
-                    }
-                }
-
-                val status = storageRepository.getStorageStatus()
-                val activeState = RecordingState.Active(
-                    sessionId = sessionId,
-                    segmentIndex = currentSegmentIndex,
-                    totalDurationMs = totalElapsed,
-                    segmentDurationMs = segmentElapsed,
-                    storageUsedMb = status.vaultUsedBytes.toDouble() / (1024 * 1024),
-                    audioEnabled = audioEnabled
-                )
-                RecordingSessionController.updateState(activeState)
-
-                // Update notification text with live duration
-                notificationManager.notify(
-                    NOTIFICATION_ID,
-                    buildNotification("Recording active • ${activeState.formattedDuration} (Seg $currentSegmentIndex)", totalElapsed)
-                )
-
                 delay(1000)
             }
         }
     }
 
-    private fun stopRecordingSession(reason: String) {
+    private suspend fun tick() {
+        val now = System.currentTimeMillis()
+        val totalElapsed = now - sessionStartTimeMs
+        val segmentElapsed = now - segmentStartTimeMs
+
+        // Rotate segment only if a finite duration is configured (> 0) and not currently rotating
+        val recording = activeRecording
+        if (configuredSegmentDurationSec > 0 && !isRotatingSegment && isVideoTrackStarted && recording != null && segmentElapsed >= configuredSegmentDurationSec * 1000L) {
+            isRotatingSegment = true
+            Log.i(TAG, "Segment duration ($configuredSegmentDurationSec s) reached. Finalizing segment $currentSegmentIndex...")
+            try {
+                recording.stop()
+            } catch (e: Exception) {
+                Log.w(TAG, "Error stopping active recording for rotation", e)
+                isRotatingSegment = false
+            }
+        }
+
+        // Reading the vault size lists every file, so it is only refreshed periodically.
+        if (now - lastStorageCheckMs >= STORAGE_CHECK_INTERVAL_MS) {
+            lastStorageCheckMs = now
+            val status = storageRepository.getStorageStatus()
+            vaultUsedBytes = status.vaultUsedBytes
+            if (status.quotaExceeded) {
+                failSession(RecordingErrorType.STORAGE_FULL, "Recording halted: Storage limit reached.")
+                return
+            }
+        }
         if (isStoppingSession) return
+
+        val activeState = RecordingState.Active(
+            sessionId = sessionId,
+            segmentIndex = currentSegmentIndex,
+            totalDurationMs = totalElapsed,
+            segmentDurationMs = segmentElapsed,
+            storageUsedMb = vaultUsedBytes.toDouble() / (1024 * 1024),
+            audioEnabled = audioEnabled
+        )
+        RecordingSessionController.updateState(activeState)
+
+        // Update notification text with live duration
+        notificationManager.notify(
+            NOTIFICATION_ID,
+            buildNotification("Recording active • ${activeState.formattedDuration} (Seg $currentSegmentIndex)", totalElapsed)
+        )
+    }
+
+    private fun stopRecordingSession(reason: String) {
+        if (!sessionActive || isStoppingSession) return
         isStoppingSession = true
         isRotatingSegment = false
+        initJob?.cancel()
         durationTickerJob?.cancel()
-        RecordingSessionController.updateState(RecordingState.Stopping(reason))
+        // An already published error stays visible.
+        if (pendingError == null) {
+            RecordingSessionController.updateState(RecordingState.Stopping(reason))
+        }
 
         val recording = activeRecording
         activeRecording = null
@@ -652,22 +762,25 @@ class RecordingService : Service(), LifecycleOwner {
             } catch (e: Exception) {
                 Log.w(TAG, "Error stopping active recording", e)
                 completeServiceTermination()
+                return
             }
 
             // Safety timeout in case Finalize event never arrives
+            val generation = sessionGeneration
             serviceScope.launch {
                 delay(3500)
-                completeServiceTermination()
+                if (generation == sessionGeneration) completeServiceTermination()
             }
         } else {
             completeServiceTermination()
         }
     }
 
-    private var isTerminating = false
     private fun completeServiceTermination() {
-        if (isTerminating) return
-        isTerminating = true
+        if (!sessionActive) return
+        sessionActive = false
+        isStoppingSession = true
+        initJob?.cancel()
         durationTickerJob?.cancel()
 
         releaseWakeLock()
@@ -678,22 +791,35 @@ class RecordingService : Service(), LifecycleOwner {
         } catch (_: Exception) {}
 
         val totalDuration = (System.currentTimeMillis() - sessionStartTimeMs).coerceAtLeast(0L)
-        val finalState: RecordingState = pendingError ?: RecordingState.Completed(
-            sessionId = sessionId,
-            segmentsCount = currentSegmentIndex,
-            totalDurationMs = totalDuration
-        )
+        val completed = if (pendingError == null) {
+            RecordingState.Completed(
+                sessionId = sessionId,
+                segmentsCount = currentSegmentIndex,
+                totalDurationMs = totalDuration
+            )
+        } else null
+
+        // The camera is free from here on, even though sealing may still be running.
+        RecordingSessionController.setServiceRunning(false)
+
+        val restart = pendingRestart
+        pendingRestart = null
+        if (restart != null) {
+            beginSession(restart.first, restart.second)
+            return
+        }
+        if (completed != null) RecordingSessionController.updateState(RecordingState.Saving)
 
         // Let in-flight vault sealing finish before the service goes away.
+        val generation = sessionGeneration
         sealScope.launch {
             val jobs = synchronized(sealJobs) { sealJobs.toList() }
             jobs.joinAll()
             withContext(Dispatchers.Main) {
-                RecordingSessionController.updateState(finalState)
-                try {
-                    stopForeground(STOP_FOREGROUND_REMOVE)
-                } catch (_: Exception) {}
-                stopSelf()
+                // A newer session owns the state and the service.
+                if (generation != sessionGeneration) return@withContext
+                if (completed != null) RecordingSessionController.updateState(completed)
+                stopForegroundAndSelf()
             }
         }
     }
@@ -708,6 +834,10 @@ class RecordingService : Service(), LifecycleOwner {
 
     /** Seals [file] for the vault; returns the sealed file, or the original on failure. */
     private fun sealQuietly(file: File): File {
+        if (WipeGuard.isWiping(this)) {
+            file.delete()
+            return file
+        }
         return try {
             storageRepository.sealMediaFile(file)
         } catch (e: Exception) {
@@ -779,6 +909,13 @@ class RecordingService : Service(), LifecycleOwner {
 
     override fun onDestroy() {
         lifecycleRegistry.currentState = Lifecycle.State.DESTROYED
+        if (sessionActive && !isStoppingSession) {
+            publishFailure(
+                RecordingState.Error(RecordingErrorType.UNKNOWN, "Recording was stopped by the system.")
+            )
+        }
+        sessionActive = false
+        sessionGeneration++
         durationTickerJob?.cancel()
         serviceScope.cancel()
 
@@ -801,17 +938,14 @@ class RecordingService : Service(), LifecycleOwner {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    /** Preferred quality first, then every lower supported quality; never silently goes higher. */
     private fun qualityCandidates(cameraInfo: androidx.camera.core.CameraInfo): List<Quality> {
-        val ladder = listOf(Quality.UHD, Quality.FHD, Quality.HD, Quality.SD)
-        val preferred = when (configuredVideoQuality) {
-            com.example.camera.VideoQualityOption.UHD_4K -> Quality.UHD
-            com.example.camera.VideoQualityOption.FHD_1080P -> Quality.FHD
-            com.example.camera.VideoQualityOption.HD_720P -> Quality.HD
-            com.example.camera.VideoQualityOption.SD_480P -> Quality.SD
-            com.example.camera.VideoQualityOption.LOWEST -> Quality.LOWEST
-        }
-        if (preferred == Quality.LOWEST) return listOf(Quality.LOWEST)
+        val qualities = mapOf(
+            VideoQualityOption.UHD_4K to Quality.UHD,
+            VideoQualityOption.FHD_1080P to Quality.FHD,
+            VideoQualityOption.HD_720P to Quality.HD,
+            VideoQualityOption.SD_480P to Quality.SD,
+            VideoQualityOption.LOWEST to Quality.LOWEST
+        )
         val supported = try {
             Recorder.getVideoCapabilities(cameraInfo)
                 .getSupportedQualities(androidx.camera.core.DynamicRange.SDR)
@@ -819,9 +953,8 @@ class RecordingService : Service(), LifecycleOwner {
             Log.w(TAG, "Could not query supported video qualities", e)
             emptyList()
         }
-        val fromPreferred = ladder.drop(ladder.indexOf(preferred))
-        val filtered = if (supported.isEmpty()) fromPreferred else fromPreferred.filter { it in supported }
-        return (filtered + Quality.LOWEST).distinct()
+        val supportedOptions = qualities.filterValues { it in supported }.keys
+        return videoQualityLadder(configuredVideoQuality, supportedOptions).map { qualities.getValue(it) }
     }
 
     companion object {
@@ -839,18 +972,25 @@ class RecordingService : Service(), LifecycleOwner {
 
         private const val MAX_RECOVERY_ATTEMPTS = 3
         private const val RECOVERY_RESET_AFTER_MS = 30_000L
+        private const val STORAGE_CHECK_INTERVAL_MS = 10_000L
 
         @Volatile
         var activeInstance: RecordingService? = null
             private set
 
+        /** True while a video session holds the camera (starting, recording or stopping). */
+        val isCapturing: Boolean
+            get() = activeInstance?.sessionActive == true
+
+        /** Returns false when the running session cannot take a still (or none is running). */
         fun snapPhotoDuringRecording(context: android.content.Context): Boolean {
-            val instance = activeInstance
-            if (instance != null && RecordingSessionController.isRecording) {
-                instance.snapStillPhoto()
-                return true
-            }
-            return false
+            val appContext = context.applicationContext
+            return activeInstance?.snapStillPhoto { error ->
+                EmergencyPhotoCaptureController.reportFailure(
+                    appContext,
+                    "Photo capture failed: ${error.localizedMessage ?: "Unknown error"}"
+                )
+            } ?: false
         }
     }
 }

@@ -16,6 +16,7 @@ import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.lifecycle.awaitInstance
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -23,18 +24,26 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import com.example.MainActivity
 import com.example.R
+import com.example.camera.CameraFacing
 import com.example.camera.EmergencyPhotoCaptureController
+import com.example.camera.buildStillCapture
 import com.example.data.datastore.PreferencesRepository
 import com.example.emergency.EmergencyAlertManager
 import com.example.permissions.PermissionManager
+import com.example.recording.satisfyForegroundContract
+import com.example.recording.settingsOrDefault
 import com.example.storage.StorageRepository
+import com.example.storage.WipeGuard
+import com.example.trigger.CaptureAlerts
+import com.example.trigger.TriggerTarget
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -44,8 +53,16 @@ class EmergencyPhotoService : Service(), LifecycleOwner {
     private val lifecycleRegistry = LifecycleRegistry(this)
     override val lifecycle: Lifecycle get() = lifecycleRegistry
 
-    private val serviceScope = CoroutineScope(Dispatchers.Main + Job())
-    private var photoTickerJob: Job? = null
+    private val exceptionHandler = CoroutineExceptionHandler { _, error ->
+        Log.e(TAG, "Unhandled failure in photo coroutine", error)
+        fail("Photo capture failed: ${error.localizedMessage ?: "Unknown error"}")
+    }
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main + exceptionHandler)
+    // Outlives serviceScope so a captured photo is always sealed.
+    private val sealScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var initJob: Job? = null
+    private var pendingShots = 0
+    private var latestStartId = 0
 
     private lateinit var storageRepository: StorageRepository
     private lateinit var preferencesRepository: PreferencesRepository
@@ -75,32 +92,17 @@ class EmergencyPhotoService : Service(), LifecycleOwner {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val action = intent?.action ?: ACTION_START_PHOTO_CAPTURE
-
-        // startForeground() must come first and unconditionally, before any early stopSelf().
-        if (!ensureForeground()) {
-            EmergencyPhotoCaptureController.onPhotoCaptureStopped()
-            stopSelf()
+        latestStartId = startId
+        if (intent == null) {
+            stopSelf(startId)
             return START_NOT_STICKY
         }
 
-        when (action) {
-            ACTION_START_PHOTO_CAPTURE -> {
-                if (com.example.recording.RecordingSessionController.isRecording || com.example.service.RecordingService.activeInstance != null) {
-                    Log.i(TAG, "Video recording active; delegating photo snap to RecordingService to prevent camera session collision.")
-                    com.example.service.RecordingService.snapPhotoDuringRecording(this)
-                    stopPhotoSession("Delegated to active recording")
-                    return START_NOT_STICKY
-                }
-                isStopping = false
-                acquireWakeLock()
-                if (imageCapture != null && cameraProvider != null) {
-                    takeSinglePhoto()
-                } else {
-                    initCameraAndStartCapture()
-                }
-            }
+        when (intent.action ?: ACTION_START_PHOTO_CAPTURE) {
+            ACTION_START_PHOTO_CAPTURE -> handleStart()
+            // Stop requests arrive through startService(), so there is nothing to promote.
             ACTION_STOP_PHOTO_CAPTURE -> {
+                isStopping = false // always answer a stop, even right after a finished session
                 stopPhotoSession("User requested stop")
             }
         }
@@ -108,12 +110,42 @@ class EmergencyPhotoService : Service(), LifecycleOwner {
         return START_NOT_STICKY
     }
 
-    private fun ensureForeground(): Boolean {
-        if (foregroundStarted) return true
-        if (!PermissionManager.hasCameraPermission(this)) {
-            Log.w(TAG, "Camera permission missing; cannot run emergency photo service")
-            return false
+    private fun handleStart() {
+        isStopping = false
+        EmergencyPhotoCaptureController.setServiceRunning(true)
+
+        if (WipeGuard.isWiping(this)) {
+            answerForegroundRequest()
+            stopPhotoSession("Vault wipe in progress")
+            return
         }
+        if (RecordingService.isCapturing) {
+            // The recording owns the camera; a second session would interrupt the video.
+            answerForegroundRequest()
+            if (!RecordingService.snapPhotoDuringRecording(this)) {
+                report("A photo cannot be taken during this recording.")
+            }
+            stopPhotoSession("Delegated to active recording")
+            return
+        }
+        if (!PermissionManager.hasCameraPermission(this)) {
+            fail("Camera permission is required to take a photo.")
+            return
+        }
+        if (!promoteToForeground()) {
+            fail("Android blocked the background photo capture.")
+            return
+        }
+
+        acquireWakeLock()
+        if (imageCapture != null && cameraProvider != null) {
+            takeSinglePhoto()
+        } else if (initJob?.isActive != true) {
+            initCameraAndStartCapture()
+        }
+    }
+
+    private fun promoteToForeground(): Boolean {
         return try {
             startForeground(
                 NOTIFICATION_ID,
@@ -122,14 +154,32 @@ class EmergencyPhotoService : Service(), LifecycleOwner {
             )
             foregroundStarted = true
             true
-        } catch (e: Exception) {
+        } catch (e: RuntimeException) {
             Log.e(TAG, "Could not start foreground service with CAMERA type", e)
-            false
+            foregroundStarted
         }
+    }
+
+    /** Answers a startForegroundService() call when this service will not capture itself. */
+    private fun answerForegroundRequest() {
+        if (PermissionManager.hasCameraPermission(this) && promoteToForeground()) return
+        val notification = buildServiceNotification("Stopping")
+        if (satisfyForegroundContract(NOTIFICATION_ID, notification)) foregroundStarted = true
+    }
+
+    private fun report(message: String) {
+        EmergencyPhotoCaptureController.reportFailure(this, message)
+    }
+
+    private fun fail(message: String) {
+        if (!foregroundStarted) answerForegroundRequest()
+        report(message)
+        stopPhotoSession(message)
     }
 
     @SuppressLint("WakelockTimeout")
     private fun acquireWakeLock() {
+        releaseWakeLock()
         try {
             val pm = getSystemService(POWER_SERVICE) as PowerManager
             wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "SilentGuard:EmergencyPhotoLock").apply {
@@ -150,56 +200,46 @@ class EmergencyPhotoService : Service(), LifecycleOwner {
     }
 
     private fun initCameraAndStartCapture() {
-        serviceScope.launch {
-            val settings = preferencesRepository.userSettingsFlow.first()
-            stealthNotifications = settings.stealthNotificationMode
-            if (settings.discreetVibrationEnabled) {
-                EmergencyAlertManager.triggerDiscreetStartHaptic(applicationContext)
-            }
-
-            val cameraProviderFuture = ProcessCameraProvider.getInstance(this@EmergencyPhotoService)
-            cameraProviderFuture.addListener({
-                try {
-                    val provider = cameraProviderFuture.get()
-                    cameraProvider = provider
-                    imageCapture?.let { provider.unbind(it) } // only our own previous use case
-
-                    val targetFacing = if (settings.preferredLens.equals("FRONT", ignoreCase = true)) {
-                        CameraSelector.DEFAULT_FRONT_CAMERA
-                    } else {
-                        CameraSelector.DEFAULT_BACK_CAMERA
-                    }
-
-                    val selector = if (provider.hasCamera(targetFacing)) {
-                        targetFacing
-                    } else if (provider.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA)) {
-                        CameraSelector.DEFAULT_BACK_CAMERA
-                    } else {
-                        CameraSelector.DEFAULT_FRONT_CAMERA
-                    }
-
-                    val capture = ImageCapture.Builder()
-                        .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
-                        .build()
-
-                    imageCapture = capture
-
-                    provider.bindToLifecycle(this@EmergencyPhotoService, selector, capture)
-                    Log.i(TAG, "Camera bound for emergency photo capture successfully")
-
-                    // Perform immediate single-shot photo
-                    takeSinglePhoto()
-                } catch (e: Exception) {
-                    Log.e(TAG, "Failed binding camera for photo capture", e)
-                    stopPhotoSession("Camera acquisition error: ${e.localizedMessage}")
+        initJob = serviceScope.launch {
+            try {
+                val settings = preferencesRepository.settingsOrDefault()
+                stealthNotifications = settings.stealthNotificationMode
+                if (settings.discreetVibrationEnabled) {
+                    EmergencyAlertManager.triggerDiscreetStartHaptic(applicationContext)
                 }
-            }, ContextCompat.getMainExecutor(this@EmergencyPhotoService))
+
+                val provider = ProcessCameraProvider.awaitInstance(this@EmergencyPhotoService)
+                if (isStopping) return@launch
+                cameraProvider = provider
+
+                val targetFacing = CameraFacing.fromPreference(settings.preferredLens).toSelector()
+                val selector = if (provider.hasCamera(targetFacing)) {
+                    targetFacing
+                } else if (provider.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA)) {
+                    CameraSelector.DEFAULT_BACK_CAMERA
+                } else {
+                    CameraSelector.DEFAULT_FRONT_CAMERA
+                }
+
+                val capture = buildStillCapture(settings.photoQuality, settings.jpegQuality)
+                provider.bindToLifecycle(this@EmergencyPhotoService, selector, capture)
+                imageCapture = capture
+                Log.i(TAG, "Camera bound for emergency photo capture successfully")
+
+                // Perform immediate single-shot photo
+                takeSinglePhoto()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed binding camera for photo capture", e)
+                fail("Camera acquisition error: ${e.localizedMessage ?: "Unknown error"}")
+            }
         }
     }
 
     private fun takeSinglePhoto() {
         val capture = imageCapture ?: run {
-            stopPhotoSession("Camera capture unit not ready")
+            fail("Camera capture unit not ready.")
             return
         }
         if (isStopping) return
@@ -208,38 +248,58 @@ class EmergencyPhotoService : Service(), LifecycleOwner {
             val photoFile = storageRepository.createEmergencyPhotoFile()
             val outputOptions = ImageCapture.OutputFileOptions.Builder(photoFile).build()
 
+            pendingShots++
             capture.takePicture(
                 outputOptions,
                 ContextCompat.getMainExecutor(this),
                 object : ImageCapture.OnImageSavedCallback {
                     override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
                         Log.i(TAG, "Single-shot emergency photo saved")
-                        serviceScope.launch {
-                            val finalFile = withContext(Dispatchers.IO) {
-                                try {
-                                    storageRepository.sealMediaFile(photoFile)
-                                } catch (e: Exception) {
-                                    Log.w(TAG, "Failed to seal emergency photo for the vault", e)
-                                    photoFile
-                                }
-                            }
-                            storageRepository.refreshPhotoCount()
-                            EmergencyPhotoCaptureController.onPhotoSaved(finalFile)
-                            updateNotification("Emergency photo saved (${EmergencyPhotoCaptureController.photoCount.value})")
-                            delay(200L)
-                            stopPhotoSession("Single-shot photo completed successfully")
+                        sealScope.launch {
+                            val finalFile = sealQuietly(photoFile)
+                            withContext(Dispatchers.Main) { onPhotoStored(finalFile) }
                         }
                     }
 
                     override fun onError(exception: ImageCaptureException) {
                         Log.w(TAG, "Single-shot photo capture failed", exception)
-                        stopPhotoSession("Capture failed: ${exception.localizedMessage}")
+                        // Unbinding after a requested stop also ends up here.
+                        if (!isStopping) {
+                            fail("Capture failed: ${exception.localizedMessage ?: "Unknown error"}")
+                        }
                     }
                 }
             )
         } catch (e: Exception) {
             Log.e(TAG, "Exception during single-shot takePicture", e)
-            stopPhotoSession("Exception: ${e.localizedMessage}")
+            fail("Capture failed: ${e.localizedMessage ?: "Unknown error"}")
+        }
+    }
+
+    private fun sealQuietly(file: File): File {
+        if (WipeGuard.isWiping(this)) {
+            file.delete()
+            return file
+        }
+        return try {
+            storageRepository.sealMediaFile(file)
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to seal emergency photo for the vault", e)
+            file
+        }
+    }
+
+    private fun onPhotoStored(file: File) {
+        pendingShots = (pendingShots - 1).coerceAtLeast(0)
+        if (file.exists()) {
+            storageRepository.refreshPhotoCount()
+            EmergencyPhotoCaptureController.onPhotoSaved(file)
+            CaptureAlerts.clearCaptureFailed(this, TriggerTarget.PHOTO)
+            updateNotification("Emergency photo saved (${EmergencyPhotoCaptureController.photoCount.value})")
+        }
+        serviceScope.launch {
+            delay(200L)
+            if (pendingShots == 0) stopPhotoSession("Single-shot photo completed")
         }
     }
 
@@ -248,8 +308,9 @@ class EmergencyPhotoService : Service(), LifecycleOwner {
         isStopping = true
         Log.i(TAG, "Stopping EmergencyPhotoService: $reason")
 
-        photoTickerJob?.cancel()
-        photoTickerJob = null
+        initJob?.cancel()
+        initJob = null
+        pendingShots = 0
 
         // Unbind only our own use case (never unbindAll) and only on the main thread.
         try {
@@ -262,7 +323,9 @@ class EmergencyPhotoService : Service(), LifecycleOwner {
         try {
             stopForeground(STOP_FOREGROUND_REMOVE)
         } catch (_: Exception) {}
-        stopSelf()
+        foregroundStarted = false
+        // Keeps the service alive when a newer command is still waiting to be delivered.
+        stopSelfResult(latestStartId)
     }
 
     private fun createNotificationChannel() {

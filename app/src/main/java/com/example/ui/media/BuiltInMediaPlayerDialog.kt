@@ -2,11 +2,11 @@ package com.example.ui.media
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.media.MediaPlayer
-import android.net.Uri
+import android.util.Log
+import android.view.SurfaceHolder
+import android.view.SurfaceView
 import android.widget.Toast
-import android.widget.VideoView
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -57,7 +58,6 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -84,7 +84,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.media.MediaProcessor
 import com.example.storage.RecordingSegment
+import com.example.storage.SealedMediaDataSource
 import com.example.storage.StorageRepository
 import com.example.ui.components.CyberCard
 import com.example.ui.components.TechBadge
@@ -92,12 +94,57 @@ import com.example.ui.theme.GreenSuccess
 import com.example.ui.theme.LocalAppDimensions
 import com.example.ui.theme.LocalCustomTheme
 import com.example.ui.theme.RedEmergency
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.util.Locale
+
+private const val TAG = "BuiltInMediaPlayer"
+
+/** A prepared [MediaPlayer] together with the data source it streams from, if any. */
+internal class VaultPlayer(
+    val player: MediaPlayer,
+    private val source: SealedMediaDataSource?
+) {
+    fun release() {
+        runCatching { player.release() }
+        runCatching { source?.close() }
+    }
+}
+
+/**
+ * Opens and prepares a player for a vault audio or video file. Sealed files are decrypted
+ * while they play; if that fails, a decrypted copy is played instead. Blocking.
+ */
+internal fun openVaultPlayer(file: File, storageRepository: StorageRepository): VaultPlayer {
+    if (SealedMediaDataSource.isSealed(file)) {
+        val player = MediaPlayer()
+        var source: SealedMediaDataSource? = null
+        try {
+            source = SealedMediaDataSource(file)
+            player.setDataSource(source)
+            player.prepare()
+            return VaultPlayer(player, source)
+        } catch (e: Exception) {
+            Log.w(TAG, "Streaming playback failed; using a decrypted copy", e)
+            VaultPlayer(player, source).release()
+        }
+    }
+    val player = MediaPlayer()
+    try {
+        player.setDataSource(storageRepository.plaintextFileBlocking(file).absolutePath)
+        player.prepare()
+    } catch (e: Exception) {
+        player.release()
+        throw e
+    }
+    return VaultPlayer(player, null)
+}
 
 @Composable
 fun BuiltInMediaPlayerDialog(
@@ -118,13 +165,16 @@ fun BuiltInMediaPlayerDialog(
 
     val onPrimaryColor = if (theme.isDark) Color(0xFF0A0E17) else Color.White
 
-    // Sealed (encrypted) media is decrypted into the private plaintext cache before playback.
+    // Sealed photos are decrypted into the private plaintext cache; audio and video are streamed.
     var playable by remember(recording.id) { mutableStateOf<RecordingSegment?>(null) }
     var decryptFailed by remember(recording.id) { mutableStateOf(false) }
     LaunchedEffect(recording.id) {
+        if (!isPhoto) return@LaunchedEffect
         try {
             val plain = storageRepository.plaintextFile(recording.file)
             playable = recording.copy(filePath = plain.absolutePath)
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
             decryptFailed = true
         }
@@ -229,6 +279,8 @@ fun BuiltInMediaPlayerDialog(
                 ) {
                     val ready = playable
                     when {
+                        isAudio -> BuiltInAudioPlayer(recording, storageRepository)
+                        isVideo -> BuiltInVideoPlayer(recording, storageRepository)
                         ready == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             if (decryptFailed) {
                                 Text(
@@ -241,9 +293,7 @@ fun BuiltInMediaPlayerDialog(
                                 CircularProgressIndicator(color = theme.textPrimary)
                             }
                         }
-                        isPhoto -> BuiltInPhotoViewer(recording = ready)
-                        isAudio -> BuiltInAudioPlayer(recording = ready)
-                        else -> BuiltInVideoPlayer(recording = ready)
+                        else -> BuiltInPhotoViewer(recording = ready)
                     }
                 }
 
@@ -326,6 +376,8 @@ fun BuiltInMediaPlayerDialog(
                                 try {
                                     val shareIntent = storageRepository.buildShareIntent(recording)
                                     context.startActivity(android.content.Intent.createChooser(shareIntent, "Share Vault Media"))
+                                } catch (e: CancellationException) {
+                                    throw e
                                 } catch (e: Exception) {
                                     Toast.makeText(context, "Share error: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
                                 }
@@ -371,13 +423,13 @@ private fun BuiltInPhotoViewer(recording: RecordingSegment) {
 
     val viewportBg = if (theme.isDark) Color(0xFF04060A) else Color(0xFF0F172A)
 
+    // Keep up to twice the screen size so that zooming stays sharp.
+    val metrics = LocalContext.current.resources.displayMetrics
+    val maxDimension = maxOf(metrics.widthPixels, metrics.heightPixels) * 2
+
     LaunchedEffect(recording.id) {
-        withContext(Dispatchers.IO) {
-            try {
-                bitmap = BitmapFactory.decodeFile(recording.filePath)
-            } catch (_: Exception) {
-                bitmap = null
-            }
+        bitmap = withContext(Dispatchers.IO) {
+            MediaProcessor.decodeSampledBitmap(recording.file, maxDimension)
         }
     }
 
@@ -458,10 +510,12 @@ private fun BuiltInPhotoViewer(recording: RecordingSegment) {
 // VIDEO PLAYER WITH SCRUBBER & CONTROLS
 // ==========================================
 @Composable
-private fun BuiltInVideoPlayer(recording: RecordingSegment) {
+private fun BuiltInVideoPlayer(recording: RecordingSegment, storageRepository: StorageRepository) {
     val theme = LocalCustomTheme.current
     val dims = LocalAppDimensions.current
-    var videoViewRef by remember { mutableStateOf<VideoView?>(null) }
+    var player by remember(recording.id) { mutableStateOf<MediaPlayer?>(null) }
+    var openFailed by remember(recording.id) { mutableStateOf(false) }
+    var videoAspect by remember(recording.id) { mutableFloatStateOf(0f) }
     var isPlaying by remember { mutableStateOf(false) }
     var currentPositionMs by remember { mutableIntStateOf(0) }
     var durationMs by remember { mutableIntStateOf(recording.durationMs.toInt()) }
@@ -470,23 +524,39 @@ private fun BuiltInVideoPlayer(recording: RecordingSegment) {
     val viewportBg = if (theme.isDark) Color(0xFF04060A) else Color(0xFF0F172A)
     val onPrimaryColor = if (theme.isDark) Color(0xFF0A0E17) else Color.White
 
-    DisposableEffect(Unit) {
-        onDispose {
-            try {
-                videoViewRef?.stopPlayback()
-            } catch (_: Exception) {}
+    // Owns the player for as long as this item is on screen.
+    LaunchedEffect(recording.id) {
+        var opened: VaultPlayer? = null
+        try {
+            withContext(Dispatchers.IO) { opened = openVaultPlayer(recording.file, storageRepository) }
+            val mp = opened?.player ?: return@LaunchedEffect
+            mp.isLooping = true
+            mp.setOnVideoSizeChangedListener { _, width, height ->
+                if (width > 0 && height > 0) videoAspect = width.toFloat() / height
+            }
+            if (mp.videoWidth > 0 && mp.videoHeight > 0) {
+                videoAspect = mp.videoWidth.toFloat() / mp.videoHeight
+            }
+            durationMs = mp.duration
+            player = mp
+            awaitCancellation()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not play video", e)
+            openFailed = true
+        } finally {
+            player = null
+            opened?.release()
         }
     }
 
     // Auto update progress scrubber
     LaunchedEffect(isPlaying) {
         while (isActive) {
-            videoViewRef?.let { vv ->
-                if (vv.isPlaying) {
-                    currentPositionMs = vv.currentPosition
-                    if (vv.duration > 0) {
-                        durationMs = vv.duration
-                    }
+            player?.let { mp ->
+                if (mp.isPlaying) {
+                    currentPositionMs = mp.currentPosition
                 }
             }
             delay(250)
@@ -513,25 +583,53 @@ private fun BuiltInVideoPlayer(recording: RecordingSegment) {
             },
         contentAlignment = Alignment.Center
     ) {
-        AndroidView(
-            factory = { ctx ->
-                VideoView(ctx).apply {
-                    setVideoPath(recording.filePath)
-                    setOnPreparedListener { mp ->
-                        mp.isLooping = true
-                        durationMs = mp.duration
-                        start()
-                        isPlaying = true
+        val readyPlayer = player
+        if (readyPlayer != null) {
+            AndroidView(
+                factory = { ctx ->
+                    SurfaceView(ctx).apply {
+                        holder.addCallback(object : SurfaceHolder.Callback {
+                            private var started = false
+
+                            override fun surfaceCreated(holder: SurfaceHolder) {
+                                runCatching {
+                                    readyPlayer.setDisplay(holder)
+                                    readyPlayer.setScreenOnWhilePlaying(true)
+                                    if (started) {
+                                        // Redraw the current frame after returning to the app.
+                                        readyPlayer.seekTo(readyPlayer.currentPosition)
+                                    } else {
+                                        readyPlayer.start()
+                                        started = true
+                                        isPlaying = true
+                                    }
+                                }
+                            }
+
+                            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
+
+                            override fun surfaceDestroyed(holder: SurfaceHolder) {
+                                runCatching {
+                                    if (readyPlayer.isPlaying) readyPlayer.pause()
+                                    readyPlayer.setDisplay(null)
+                                }
+                                isPlaying = false
+                            }
+                        })
                     }
-                    setOnCompletionListener {
-                        isPlaying = false
-                        currentPositionMs = durationMs
-                    }
-                    videoViewRef = this
-                }
-            },
-            modifier = Modifier.fillMaxSize()
-        )
+                },
+                modifier = if (videoAspect > 0f) Modifier.aspectRatio(videoAspect) else Modifier.fillMaxSize()
+            )
+        } else if (openFailed) {
+            Text(
+                "Could not open this item",
+                color = Color.White,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 12.sp
+            )
+        } else {
+            CircularProgressIndicator(color = theme.primary)
+        }
 
         // Overlay Controls
         AnimatedVisibility(
@@ -548,12 +646,12 @@ private fun BuiltInVideoPlayer(recording: RecordingSegment) {
                 // Center Big Play/Pause Button
                 IconButton(
                     onClick = {
-                        videoViewRef?.let { vv ->
-                            if (vv.isPlaying) {
-                                vv.pause()
+                        player?.let { mp ->
+                            if (mp.isPlaying) {
+                                mp.pause()
                                 isPlaying = false
                             } else {
-                                vv.start()
+                                mp.start()
                                 isPlaying = true
                             }
                         }
@@ -590,7 +688,7 @@ private fun BuiltInVideoPlayer(recording: RecordingSegment) {
                                 value = currentPositionMs.toFloat(),
                                 onValueChange = { pos ->
                                     currentPositionMs = pos.toInt()
-                                    videoViewRef?.seekTo(currentPositionMs)
+                                    player?.seekTo(currentPositionMs)
                                 },
                                 valueRange = 0f..durationMs.toFloat().coerceAtLeast(1000f),
                                 colors = SliderDefaults.colors(
@@ -612,12 +710,12 @@ private fun BuiltInVideoPlayer(recording: RecordingSegment) {
                                 ) {
                                     IconButton(
                                         onClick = {
-                                            videoViewRef?.let { vv ->
-                                                if (vv.isPlaying) {
-                                                    vv.pause()
+                                            player?.let { mp ->
+                                                if (mp.isPlaying) {
+                                                    mp.pause()
                                                     isPlaying = false
                                                 } else {
-                                                    vv.start()
+                                                    mp.start()
                                                     isPlaying = true
                                                 }
                                             }
@@ -634,9 +732,11 @@ private fun BuiltInVideoPlayer(recording: RecordingSegment) {
 
                                     IconButton(
                                         onClick = {
-                                            videoViewRef?.seekTo(0)
-                                            videoViewRef?.start()
-                                            isPlaying = true
+                                            player?.let { mp ->
+                                                mp.seekTo(0)
+                                                mp.start()
+                                                isPlaying = true
+                                            }
                                         },
                                         modifier = Modifier.size(28.dp)
                                     ) {
@@ -677,38 +777,39 @@ private fun BuiltInVideoPlayer(recording: RecordingSegment) {
 // AUDIO PLAYER WITH EQUALIZER & CONTROLS
 // ==========================================
 @Composable
-private fun BuiltInAudioPlayer(recording: RecordingSegment) {
+private fun BuiltInAudioPlayer(recording: RecordingSegment, storageRepository: StorageRepository) {
     val theme = LocalCustomTheme.current
     val dims = LocalAppDimensions.current
-    val context = LocalContext.current
-    var mediaPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
+    var mediaPlayer by remember(recording.id) { mutableStateOf<MediaPlayer?>(null) }
+    var openFailed by remember(recording.id) { mutableStateOf(false) }
     var isPlaying by remember { mutableStateOf(false) }
     var currentPositionMs by remember { mutableIntStateOf(0) }
     var durationMs by remember { mutableIntStateOf(recording.durationMs.toInt()) }
 
     val onPrimaryColor = if (theme.isDark) Color(0xFF0A0E17) else Color.White
 
-    DisposableEffect(recording.id) {
-        val mp = MediaPlayer().apply {
-            try {
-                setDataSource(context, Uri.fromFile(recording.file))
-                prepare()
-                durationMs = duration
-                setOnCompletionListener {
-                    isPlaying = false
-                    currentPositionMs = duration
-                }
-            } catch (_: Exception) {}
-        }
-        mediaPlayer = mp
-        mp.start()
-        isPlaying = true
-
-        onDispose {
-            try {
-                mp.stop()
-                mp.release()
-            } catch (_: Exception) {}
+    LaunchedEffect(recording.id) {
+        var opened: VaultPlayer? = null
+        try {
+            withContext(Dispatchers.IO) { opened = openVaultPlayer(recording.file, storageRepository) }
+            val mp = opened?.player ?: return@LaunchedEffect
+            durationMs = mp.duration
+            mp.setOnCompletionListener {
+                isPlaying = false
+                currentPositionMs = durationMs
+            }
+            mp.start()
+            mediaPlayer = mp
+            isPlaying = true
+            awaitCancellation()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not play audio", e)
+            openFailed = true
+        } finally {
+            mediaPlayer = null
+            opened?.release()
         }
     }
 
@@ -750,7 +851,11 @@ private fun BuiltInAudioPlayer(recording: RecordingSegment) {
                 Spacer(Modifier.height(14.dp))
 
                 TechBadge(
-                    text = if (isPlaying) "PLAYING AUDIO EVIDENCE" else "AUDIO PLAYBACK PAUSED",
+                    text = when {
+                        openFailed -> "COULD NOT OPEN THIS ITEM"
+                        isPlaying -> "PLAYING AUDIO EVIDENCE"
+                        else -> "AUDIO PLAYBACK PAUSED"
+                    },
                     accentColor = theme.primary
                 )
             }

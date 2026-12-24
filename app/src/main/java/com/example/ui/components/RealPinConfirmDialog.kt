@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.example.security.AppSecurityManager
+import com.example.security.VerifiedPin
 import com.example.ui.theme.LocalCustomTheme
 import com.example.ui.theme.RedEmergency
 import kotlinx.coroutines.Dispatchers
@@ -45,11 +46,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** A pending sensitive action waiting for the current REAL PIN. */
+/** A pending sensitive action waiting for the current REAL PIN. Receives an opaque single-use proof, never the PIN. */
 class PinGateRequest(
     val title: String,
     val description: String,
-    val onVerified: (verifiedPin: String) -> Unit
+    val onVerified: (verified: VerifiedPin) -> Unit
 )
 
 /** Formats a lockout duration as m:ss. */
@@ -68,7 +69,6 @@ fun formatLockoutRemaining(ms: Long): String {
 @Composable
 fun RealPinConfirmDialog(
     request: PinGateRequest,
-    storedHashHint: String,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -93,20 +93,24 @@ fun RealPinConfirmDialog(
     fun submit() {
         if (isVerifying || isLockedOut) return
         if (!AppSecurityManager.isValidPinFormat(pinInput)) {
-            errorText = "Enter your 4-8 digit security PIN."
+            errorText = "Enter your 4-12 digit security PIN."
             return
         }
         isVerifying = true
-        val candidate = pinInput
+        val candidate = pinInput.toCharArray()
+        pinInput = ""
         scope.launch {
-            val ok = withContext(Dispatchers.Default) {
-                AppSecurityManager.verifyCurrentRealPin(context, candidate, storedHashHint)
+            val verified = withContext(Dispatchers.Default) {
+                try {
+                    AppSecurityManager.verifyCurrentRealPin(context, candidate)
+                } finally {
+                    candidate.fill('\u0000')
+                }
             }
             isVerifying = false
-            if (ok) {
-                pinInput = ""
+            if (verified != null) {
                 errorText = null
-                request.onVerified(candidate)
+                request.onVerified(verified)
                 onDismiss()
             } else {
                 pinInput = ""

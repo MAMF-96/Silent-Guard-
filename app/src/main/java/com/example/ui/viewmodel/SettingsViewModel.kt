@@ -1,5 +1,6 @@
 package com.example.ui.viewmodel
 
+import android.app.Activity
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.datastore.CleanupPolicy
@@ -7,15 +8,26 @@ import com.example.data.datastore.PreferencesRepository
 import com.example.data.datastore.UserSettings
 import com.example.domain.usecase.SwitchLauncherAliasUseCase
 import com.example.security.AppSecurityManager
+import com.example.security.PinRole
+import com.example.security.SecurityChange
+import com.example.security.VerifiedPin
+import com.example.service.HardwareTriggerService
 import com.example.stealth.LauncherAlias
+import com.example.trigger.HardwareSequenceType
+import com.example.trigger.HardwareTriggerController
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+/** The three hardware-button trigger sequences. */
+enum class TriggerSlot { VIDEO, PHOTO, AUDIO }
 
 class SettingsViewModel(
     private val preferencesRepository: PreferencesRepository,
@@ -28,72 +40,96 @@ class SettingsViewModel(
     private val _aliasSwitchMessage = MutableStateFlow<String?>(null)
     val aliasSwitchMessage: StateFlow<String?> = _aliasSwitchMessage.asStateFlow()
 
-    fun updateSegmentDuration(seconds: Int) {
-        viewModelScope.launch {
-            preferencesRepository.setSegmentDuration(seconds)
+    /** True in a decoy/panic session. The UI must show storage and trigger settings read-only. */
+    val isDecoySession: StateFlow<Boolean> = AppSecurityManager.isDecoySession
+
+    /** True while storage, auto-delete and trigger settings may not be changed (no real-PIN session). */
+    val protectedSettingsReadOnly: StateFlow<Boolean> = AppSecurityManager.isRealSession
+        .map { !it }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, !AppSecurityManager.isRealSession.value)
+
+    /** Biometrics never open the decoy. Show this next to the biometric switch. */
+    val biometricWarning: String = AppSecurityManager.BIOMETRIC_REAL_VAULT_WARNING
+
+    private fun securityContext() = preferencesRepository.context
+
+    /**
+     * Storage quota, auto-delete and triggers can delete evidence or disarm protection, so they
+     * change only in a real-PIN session. Returns false (and says why) otherwise.
+     */
+    private fun protectedChangeAllowed(): Boolean {
+        if (AppSecurityManager.isDecoySession.value) {
+            _aliasSwitchMessage.value = "This setting is unavailable."
+            return false
         }
+        if (!AppSecurityManager.isRealSession.value) {
+            _aliasSwitchMessage.value = "Unlock with your security PIN to change this setting."
+            return false
+        }
+        return true
+    }
+
+    private fun reportWrite(ok: Boolean) {
+        if (!ok) _aliasSwitchMessage.value = "Could not save the setting. Please try again."
+    }
+
+    private suspend fun currentSettings(): UserSettings = try {
+        preferencesRepository.userSettingsFlow.first()
+    } catch (e: Exception) {
+        userSettings.value
+    }
+
+    /** Re-applies trigger settings through the controller (detectors and its fast cache). */
+    private suspend fun reconfigureTriggers() {
+        HardwareTriggerController.configureDetector(currentSettings(), securityContext())
+        HardwareTriggerController.resetProgress()
+    }
+
+    fun updateSegmentDuration(seconds: Int) {
+        viewModelScope.launch { reportWrite(preferencesRepository.setSegmentDuration(seconds)) }
     }
 
     fun updateRecordAudio(enabled: Boolean) {
-        viewModelScope.launch {
-            preferencesRepository.setRecordAudio(enabled)
-        }
+        viewModelScope.launch { reportWrite(preferencesRepository.setRecordAudio(enabled)) }
     }
 
     fun updateStorageLimitMb(mb: Long) {
-        viewModelScope.launch {
-            preferencesRepository.setStorageLimitMb(mb)
-        }
+        if (!protectedChangeAllowed()) return
+        viewModelScope.launch { reportWrite(preferencesRepository.setStorageLimitMb(mb)) }
     }
 
     fun updateCleanupPolicy(policy: CleanupPolicy) {
-        viewModelScope.launch {
-            preferencesRepository.setCleanupPolicy(policy)
-        }
+        if (!protectedChangeAllowed()) return
+        viewModelScope.launch { reportWrite(preferencesRepository.setCleanupPolicy(policy)) }
     }
 
     fun updatePreferredLens(facing: String) {
-        viewModelScope.launch {
-            preferencesRepository.setPreferredLens(facing)
-        }
+        viewModelScope.launch { reportWrite(preferencesRepository.setPreferredLens(facing)) }
     }
 
     fun updateVideoQuality(quality: com.example.camera.VideoQualityOption) {
-        viewModelScope.launch {
-            preferencesRepository.setVideoQuality(quality)
-        }
+        viewModelScope.launch { reportWrite(preferencesRepository.setVideoQuality(quality)) }
     }
 
     fun updateVideoFps(fps: Int) {
-        viewModelScope.launch {
-            preferencesRepository.setVideoFps(fps)
-        }
+        viewModelScope.launch { reportWrite(preferencesRepository.setVideoFps(fps)) }
     }
 
     fun updatePhotoQuality(quality: com.example.camera.PhotoQualityOption) {
-        viewModelScope.launch {
-            preferencesRepository.setPhotoQuality(quality)
-        }
+        viewModelScope.launch { reportWrite(preferencesRepository.setPhotoQuality(quality)) }
     }
 
     fun updateJpegQuality(quality: Int) {
-        viewModelScope.launch {
-            preferencesRepository.setJpegQuality(quality)
-        }
+        viewModelScope.launch { reportWrite(preferencesRepository.setJpegQuality(quality)) }
     }
 
     fun updateAudioFormat(format: com.example.camera.AudioFormat) {
-        viewModelScope.launch {
-            preferencesRepository.setAudioFormat(format)
-        }
+        viewModelScope.launch { reportWrite(preferencesRepository.setAudioFormat(format)) }
     }
 
     fun updateAudioBitrate(bitrate: com.example.camera.AudioBitrate) {
-        viewModelScope.launch {
-            preferencesRepository.setAudioBitrate(bitrate)
-        }
+        viewModelScope.launch { reportWrite(preferencesRepository.setAudioBitrate(bitrate)) }
     }
-
 
     fun updateThemeMode(mode: com.example.data.datastore.AppThemeMode) {
         viewModelScope.launch {
@@ -195,127 +231,133 @@ class SettingsViewModel(
         }
     }
 
-    // --- App Security & PIN / Biometric Methods ---
-    // Every sensitive change re-verifies the current REAL PIN here (defense in depth: the UI also
-    // gates these actions behind a PIN dialog). Decoy/panic PINs never authorize a change.
+    // --- App Security & PIN / Biometric ---
+    // Every sensitive change needs a VerifiedPin from AppSecurityManager.verifyCurrentRealPin (the
+    // PIN dialog), which applies the lockout. Decoy/panic PINs never yield one.
 
-    private fun securityContext() = preferencesRepository.context
-
-    private fun currentRealHash(): String =
-        userSettings.value.pinCodeHash.ifBlank { AppSecurityManager.getCachedPinHash(securityContext()) }
-
-    /** Returns true when the change may proceed. No real PIN configured means nothing to protect. */
-    private suspend fun authorizeSensitiveChange(currentPin: String): Boolean {
-        if (AppSecurityManager.isDecoyMode.value) {
-            _aliasSwitchMessage.value = "This setting is unavailable."
-            return false
+    private fun showResult(result: SecurityChange, success: String) {
+        _aliasSwitchMessage.value = when (result) {
+            SecurityChange.Ok -> success
+            is SecurityChange.Refused -> result.message
+            is SecurityChange.Failed -> result.message
         }
-        val realHash = currentRealHash()
-        if (realHash.isBlank()) return true
-        val ok = withContext(Dispatchers.Default) { AppSecurityManager.verifyPin(currentPin, realHash) }
-        if (!ok) {
-            _aliasSwitchMessage.value = "Current PIN incorrect. Change rejected."
-        }
-        return ok
     }
 
-    /** True if [pin] matches any of the given stored hashes (used to keep real/decoy/panic PINs distinct). */
-    private suspend fun pinCollides(pin: String, vararg hashes: String): Boolean =
-        withContext(Dispatchers.Default) {
-            hashes.any { it.isNotBlank() && AppSecurityManager.verifyPin(pin, it) }
+    private inline fun <T> withPinChars(pin: String, block: (CharArray) -> T): T {
+        val chars = pin.toCharArray()
+        return try {
+            block(chars)
+        } finally {
+            chars.fill('\u0000')
         }
+    }
 
-    private fun decoyHash(): String =
-        userSettings.value.decoyPinCodeHash.ifBlank { AppSecurityManager.getCachedDecoyPinHash(securityContext()) }
-
-    private fun panicHash(): String =
-        userSettings.value.panicPinCodeHash.ifBlank { AppSecurityManager.getCachedPanicPinHash(securityContext()) }
-
-    /** Enabling needs no PIN; disabling (which also resets the PIN) requires the current real PIN. */
-    fun setAppLockEnabled(enabled: Boolean, currentPin: String = "") {
+    /** Enabling needs an existing PIN; disabling removes the PIN and needs [verified]. */
+    fun setAppLockEnabled(enabled: Boolean, verified: VerifiedPin = VerifiedPin.NotRequired) {
         viewModelScope.launch {
-            val hasPin = currentRealHash().isNotBlank()
-            if (enabled && !hasPin) {
-                _aliasSwitchMessage.value = "PIN required: Configure a security PIN before enabling App Lock."
-                preferencesRepository.setAppLockEnabled(false)
-                return@launch
+            val result = withContext(Dispatchers.Default) {
+                AppSecurityManager.setAppLockEnabled(securityContext(), enabled, verified)
             }
-            if (!enabled) {
-                if (!authorizeSensitiveChange(currentPin)) return@launch
-                // Disabling app security lock resets the PIN code
-                AppSecurityManager.clearPin(securityContext())
-                preferencesRepository.setPinCodeHash("")
-                preferencesRepository.setAppLockEnabled(false)
-                AppSecurityManager.unlock()
-                _aliasSwitchMessage.value = "App lock disabled. PIN code reset."
-            } else {
-                if (AppSecurityManager.isDecoyMode.value) return@launch
-                preferencesRepository.setAppLockEnabled(true)
-                _aliasSwitchMessage.value = "App lock enabled."
-            }
+            showResult(result, if (enabled) "App lock enabled." else "App lock disabled. PIN code reset.")
         }
     }
 
-    /** Sets a new 4-8 digit PIN. When a PIN already exists, [currentPin] must be the current real PIN. */
-    fun setPinCode(pin: String, currentPin: String = "") {
+    /** Sets a new 4-12 digit PIN. When a PIN already exists, [verified] must come from the PIN dialog. */
+    fun setPinCode(pin: String, verified: VerifiedPin = VerifiedPin.NotRequired) {
         if (!AppSecurityManager.isValidPinFormat(pin)) {
-            _aliasSwitchMessage.value = "PIN must be 4 to 8 digits."
+            _aliasSwitchMessage.value = "PIN must be 4 to 12 digits."
             return
         }
         viewModelScope.launch {
-            if (!authorizeSensitiveChange(currentPin)) return@launch
-            if (pinCollides(pin, decoyHash(), panicHash())) {
-                _aliasSwitchMessage.value = "Security PIN must differ from the decoy and panic PINs."
-                return@launch
+            val result = withContext(Dispatchers.Default) {
+                withPinChars(pin) { AppSecurityManager.setRealPin(securityContext(), it, verified) }
             }
-            val hash = withContext(Dispatchers.Default) { AppSecurityManager.hashPin(pin) }
-            AppSecurityManager.setCachedPin(
-                context = securityContext(),
-                hash = hash,
-                appLockEnabled = true,
-                lockVaultOnly = userSettings.value.lockVaultOnly,
-                biometricEnabled = userSettings.value.biometricUnlockEnabled
-            )
-            preferencesRepository.setPinCodeHash(hash)
-            preferencesRepository.setAppLockEnabled(true)
-            _aliasSwitchMessage.value = "Security PIN code set successfully. App lock enabled."
+            showResult(result, "Security PIN code set successfully. App lock enabled.")
         }
     }
 
-    fun removePinCode(currentPin: String) {
+    fun removePinCode(verified: VerifiedPin) {
         viewModelScope.launch {
-            if (!authorizeSensitiveChange(currentPin)) return@launch
-            AppSecurityManager.clearPin(securityContext())
-            preferencesRepository.setPinCodeHash("")
-            preferencesRepository.setAppLockEnabled(false)
-            AppSecurityManager.unlock()
-            _aliasSwitchMessage.value = "PIN deleted. App lock automatically disabled."
-        }
-    }
-
-    /** Enabling biometric unlock requires the current real PIN; disabling does not. */
-    fun setBiometricUnlockEnabled(enabled: Boolean, currentPin: String = "") {
-        viewModelScope.launch {
-            if (enabled && !authorizeSensitiveChange(currentPin)) return@launch
-            if (AppSecurityManager.isDecoyMode.value) return@launch
-            preferencesRepository.setBiometricUnlockEnabled(enabled)
-            if (enabled) {
-                preferencesRepository.setAppLockEnabled(true)
-                _aliasSwitchMessage.value = "Biometric unlock activated."
-            } else {
-                _aliasSwitchMessage.value = "Biometric unlock disabled."
+            val result = withContext(Dispatchers.Default) {
+                AppSecurityManager.removeRealPin(securityContext(), verified)
             }
+            showResult(result, "PIN deleted. App lock automatically disabled.")
         }
     }
 
-    fun setLockVaultOnly(enabled: Boolean, currentPin: String) {
+    /**
+     * Enabling shows a BiometricPrompt bound to the vault key and needs [verified] and an [activity].
+     * Disabling needs neither.
+     */
+    fun setBiometricUnlockEnabled(
+        enabled: Boolean,
+        verified: VerifiedPin = VerifiedPin.NotRequired,
+        activity: Activity? = null
+    ) {
+        if (!enabled) {
+            viewModelScope.launch {
+                val result = withContext(Dispatchers.Default) { AppSecurityManager.disableBiometric(securityContext()) }
+                showResult(result, "Biometric unlock disabled.")
+            }
+            return
+        }
+        if (activity == null) {
+            _aliasSwitchMessage.value = "Biometric setup could not start. Please try again."
+            return
+        }
+        AppSecurityManager.enrollBiometric(activity, verified) { result ->
+            showResult(result, "Biometric unlock activated. $biometricWarning")
+        }
+    }
+
+    fun setLockVaultOnly(enabled: Boolean, verified: VerifiedPin) {
         viewModelScope.launch {
-            if (!authorizeSensitiveChange(currentPin)) return@launch
-            preferencesRepository.setLockVaultOnly(enabled)
+            val result = withContext(Dispatchers.Default) {
+                AppSecurityManager.setLockVaultOnly(securityContext(), enabled, verified)
+            }
             AppSecurityManager.setVaultSessionUnlocked(false)
-            _aliasSwitchMessage.value = if (enabled) "Lock restricted to Vault only." else "Lock applied to entire app."
+            showResult(result, if (enabled) "Lock restricted to Vault only." else "Lock applied to entire app.")
         }
     }
+
+    private fun updateRolePin(role: PinRole, pin: String?, verified: VerifiedPin, success: String) {
+        if (pin != null && !AppSecurityManager.isValidPinFormat(pin)) {
+            _aliasSwitchMessage.value = "PIN must be 4 to 12 digits."
+            return
+        }
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.Default) {
+                if (pin == null) {
+                    AppSecurityManager.setRolePin(securityContext(), role, null, verified)
+                } else {
+                    withPinChars(pin) { AppSecurityManager.setRolePin(securityContext(), role, it, verified) }
+                }
+            }
+            showResult(result, success)
+        }
+    }
+
+    /** A blank [pin] disables the panic PIN. */
+    fun updatePanicPin(pin: String, verified: VerifiedPin) {
+        if (pin.isBlank()) {
+            updateRolePin(PinRole.PANIC, null, verified, "Panic Wipe PIN disabled.")
+        } else {
+            updateRolePin(PinRole.PANIC, pin, verified, "Panic Wipe PIN configured.")
+        }
+    }
+
+    fun clearPanicPin(verified: VerifiedPin) = updateRolePin(PinRole.PANIC, null, verified, "Panic Wipe PIN cleared.")
+
+    /** A blank [pin] disables the decoy PIN. */
+    fun updateDecoyPin(pin: String, verified: VerifiedPin) {
+        if (pin.isBlank()) {
+            updateRolePin(PinRole.DECOY, null, verified, "Decoy PIN disabled.")
+        } else {
+            updateRolePin(PinRole.DECOY, pin, verified, "Decoy PIN configured.")
+        }
+    }
+
+    fun clearDecoyPin(verified: VerifiedPin) = updateRolePin(PinRole.DECOY, null, verified, "Decoy PIN cleared.")
 
     fun switchLauncherAlias(alias: LauncherAlias) {
         viewModelScope.launch {
@@ -337,62 +379,92 @@ class SettingsViewModel(
     // --- Hardware Trigger Service Controls ---
 
     fun toggleHardwareTriggerService(context: android.content.Context, enabled: Boolean) {
+        if (!protectedChangeAllowed()) return
         viewModelScope.launch {
-            preferencesRepository.setHardwareTriggerServiceEnabled(enabled)
+            if (!preferencesRepository.setHardwareTriggerServiceEnabled(enabled)) {
+                reportWrite(false)
+                return@launch
+            }
+            reconfigureTriggers()
             if (enabled) {
-                com.example.service.HardwareTriggerService.start(context)
+                HardwareTriggerService.start(context)
                 _aliasSwitchMessage.value = "Hardware button listener service armed."
             } else {
-                com.example.service.HardwareTriggerService.stop(context)
+                HardwareTriggerService.stop(context)
                 _aliasSwitchMessage.value = "Hardware button listener service stopped."
             }
         }
     }
 
-    fun updateHardwareSequenceType(type: com.example.trigger.HardwareSequenceType) {
-        viewModelScope.launch {
-            val currentPhotoSeq = userSettings.value.photoSequenceType
-            val currentAudioSeq = userSettings.value.audioSequenceType
-            if (currentPhotoSeq == type) {
-                val alternatePhotoSeq = com.example.trigger.HardwareSequenceType.entries.firstOrNull { it != type && it != currentAudioSeq }
-                    ?: com.example.trigger.HardwareSequenceType.UP_DOWN_UP
-                preferencesRepository.setPhotoSequenceType(alternatePhotoSeq)
-                preferencesRepository.setPhotoSequenceClicks(alternatePhotoSeq.defaultClicks)
-                com.example.trigger.HardwareTriggerController.detectorB.sequenceType = alternatePhotoSeq
-            }
-            if (currentAudioSeq == type) {
-                val alternateAudioSeq = com.example.trigger.HardwareSequenceType.entries.firstOrNull { it != type && it != currentPhotoSeq }
-                    ?: com.example.trigger.HardwareSequenceType.UP_UP_DOWN
-                preferencesRepository.setAudioSequenceType(alternateAudioSeq)
-                com.example.trigger.HardwareTriggerController.detectorC.sequenceType = alternateAudioSeq
-            }
-            preferencesRepository.setHardwareSequenceType(type)
+    private fun sequenceOf(settings: UserSettings, slot: TriggerSlot): HardwareSequenceType = when (slot) {
+        TriggerSlot.VIDEO -> settings.hardwareSequenceType
+        TriggerSlot.PHOTO -> settings.photoSequenceType
+        TriggerSlot.AUDIO -> settings.audioSequenceType
+    }
+
+    private suspend fun persistSequence(slot: TriggerSlot, type: HardwareSequenceType): Boolean = when (slot) {
+        TriggerSlot.VIDEO -> preferencesRepository.setHardwareSequenceType(type) &&
             preferencesRepository.setHardwareSequenceClicks(type.defaultClicks)
-            com.example.trigger.HardwareTriggerController.detectorA.sequenceType = type
-            com.example.trigger.HardwareTriggerController.resetProgress()
+        TriggerSlot.PHOTO -> preferencesRepository.setPhotoSequenceType(type) &&
+            preferencesRepository.setPhotoSequenceClicks(type.defaultClicks)
+        TriggerSlot.AUDIO -> preferencesRepository.setAudioSequenceType(type)
+    }
+
+    /**
+     * Assigns [type] to [slot]. Any other slot that used the same sequence moves to a free one, so
+     * the three triggers always stay distinct. Applied through HardwareTriggerController.configureDetector.
+     */
+    fun updateSequence(slot: TriggerSlot, type: HardwareSequenceType) {
+        if (!protectedChangeAllowed()) return
+        viewModelScope.launch {
+            val settings = currentSettings()
+            val assigned = TriggerSlot.entries.associateWith { sequenceOf(settings, it) }.toMutableMap()
+            assigned[slot] = type
+            for (other in TriggerSlot.entries) {
+                if (other == slot || assigned.getValue(other) != type) continue
+                val taken = assigned.filterKeys { it != other }.values.toSet()
+                val free = HardwareSequenceType.entries.firstOrNull { it !in taken } ?: continue
+                assigned[other] = free
+            }
+            var ok = true
+            for (s in TriggerSlot.entries) {
+                val newType = assigned.getValue(s)
+                if (newType != sequenceOf(settings, s) || s == slot) {
+                    ok = persistSequence(s, newType) && ok
+                }
+            }
+            reportWrite(ok)
+            reconfigureTriggers()
         }
     }
+
+    fun updateHardwareSequenceType(type: HardwareSequenceType) = updateSequence(TriggerSlot.VIDEO, type)
+
+    fun updatePhotoSequenceType(type: HardwareSequenceType) = updateSequence(TriggerSlot.PHOTO, type)
+
+    fun updateAudioSequenceType(type: HardwareSequenceType) = updateSequence(TriggerSlot.AUDIO, type)
 
     fun updateHardwareSequenceClicks(clicks: Int) {
+        if (!protectedChangeAllowed()) return
         viewModelScope.launch {
-            preferencesRepository.setHardwareSequenceClicks(clicks)
-            com.example.trigger.HardwareTriggerController.resetProgress()
+            reportWrite(preferencesRepository.setHardwareSequenceClicks(clicks))
+            reconfigureTriggers()
         }
     }
 
+    /** One timeout for all sequences; persisted and re-applied through the controller. */
     fun updateHardwareSequenceTimeout(timeoutMs: Long) {
+        if (!protectedChangeAllowed()) return
         viewModelScope.launch {
-            preferencesRepository.setHardwareSequenceTimeout(timeoutMs)
-            com.example.trigger.HardwareTriggerController.detectorA.sequenceWindowTimeoutMs = timeoutMs
-            com.example.trigger.HardwareTriggerController.detectorB.sequenceWindowTimeoutMs = timeoutMs
-            com.example.trigger.HardwareTriggerController.detectorC.sequenceWindowTimeoutMs = timeoutMs
-            com.example.trigger.HardwareTriggerController.resetProgress()
+            reportWrite(preferencesRepository.setHardwareSequenceTimeout(timeoutMs))
+            reconfigureTriggers()
         }
     }
 
     // --- Emergency Photo Capture (Sequence B) Settings ---
 
     fun updateEmergencyPhotosEnabled(enabled: Boolean) {
+        if (!protectedChangeAllowed()) return
         viewModelScope.launch {
             if (!enabled) {
                 com.example.camera.EmergencyPhotoCaptureController.stopPhotoCapture(
@@ -400,208 +472,105 @@ class SettingsViewModel(
                     "Emergency photos toggled off"
                 )
             }
-            preferencesRepository.setEmergencyPhotosEnabled(enabled)
-            com.example.trigger.HardwareTriggerController.configureDetector(
-                userSettings.value.copy(emergencyPhotosEnabled = enabled)
-            )
-            _aliasSwitchMessage.value = if (enabled) "Emergency photo capture enabled." else "Emergency photo capture disabled."
-        }
-    }
-
-    fun updatePhotoSequenceType(type: com.example.trigger.HardwareSequenceType) {
-        viewModelScope.launch {
-            val currentVideoSeq = userSettings.value.hardwareSequenceType
-            val currentAudioSeq = userSettings.value.audioSequenceType
-            if (currentVideoSeq == type) {
-                val alternateVideoSeq = com.example.trigger.HardwareSequenceType.entries.firstOrNull { it != type && it != currentAudioSeq }
-                    ?: com.example.trigger.HardwareSequenceType.DOWN_UP_DOWN
-                preferencesRepository.setHardwareSequenceType(alternateVideoSeq)
-                preferencesRepository.setHardwareSequenceClicks(alternateVideoSeq.defaultClicks)
-                com.example.trigger.HardwareTriggerController.detectorA.sequenceType = alternateVideoSeq
+            val ok = preferencesRepository.setEmergencyPhotosEnabled(enabled)
+            reconfigureTriggers()
+            if (!ok) {
+                reportWrite(false)
+            } else {
+                _aliasSwitchMessage.value = if (enabled) "Emergency photo capture enabled." else "Emergency photo capture disabled."
             }
-            if (currentAudioSeq == type) {
-                val alternateAudioSeq = com.example.trigger.HardwareSequenceType.entries.firstOrNull { it != type && it != currentVideoSeq }
-                    ?: com.example.trigger.HardwareSequenceType.UP_UP_DOWN
-                preferencesRepository.setAudioSequenceType(alternateAudioSeq)
-                com.example.trigger.HardwareTriggerController.detectorC.sequenceType = alternateAudioSeq
-            }
-            preferencesRepository.setPhotoSequenceType(type)
-            preferencesRepository.setPhotoSequenceClicks(type.defaultClicks)
-            com.example.trigger.HardwareTriggerController.detectorB.sequenceType = type
-            com.example.trigger.HardwareTriggerController.resetProgress()
         }
     }
 
     fun updatePhotoSequenceClicks(clicks: Int) {
+        if (!protectedChangeAllowed()) return
         viewModelScope.launch {
-            preferencesRepository.setPhotoSequenceClicks(clicks)
-            com.example.trigger.HardwareTriggerController.resetProgress()
+            reportWrite(preferencesRepository.setPhotoSequenceClicks(clicks))
+            reconfigureTriggers()
         }
     }
 
-    fun updatePhotoSequenceTimeout(timeoutMs: Long) {
-        viewModelScope.launch {
-            updateHardwareSequenceTimeout(timeoutMs)
-        }
-    }
+    fun updatePhotoSequenceTimeout(timeoutMs: Long) = updateHardwareSequenceTimeout(timeoutMs)
 
     // --- Emergency Audio Capture (Sequence C) Settings ---
 
     fun updateEmergencyAudioEnabled(enabled: Boolean) {
+        if (!protectedChangeAllowed()) return
         viewModelScope.launch {
             if (!enabled) {
                 com.example.audio.EmergencyAudioRecordingController.stopRecording(preferencesRepository.context)
             }
-            preferencesRepository.setEmergencyAudioEnabled(enabled)
-            com.example.trigger.HardwareTriggerController.configureDetector(
-                userSettings.value.copy(emergencyAudioEnabled = enabled)
-            )
-            _aliasSwitchMessage.value = if (enabled) "Emergency audio recording enabled." else "Emergency audio recording disabled."
-        }
-    }
-
-    fun updateAudioSequenceType(type: com.example.trigger.HardwareSequenceType) {
-        viewModelScope.launch {
-            val currentVideoSeq = userSettings.value.hardwareSequenceType
-            val currentPhotoSeq = userSettings.value.photoSequenceType
-            if (currentVideoSeq == type) {
-                val alternateVideoSeq = com.example.trigger.HardwareSequenceType.entries.firstOrNull { it != type && it != currentPhotoSeq }
-                    ?: com.example.trigger.HardwareSequenceType.DOWN_UP_DOWN
-                preferencesRepository.setHardwareSequenceType(alternateVideoSeq)
-                preferencesRepository.setHardwareSequenceClicks(alternateVideoSeq.defaultClicks)
-                com.example.trigger.HardwareTriggerController.detectorA.sequenceType = alternateVideoSeq
+            val ok = preferencesRepository.setEmergencyAudioEnabled(enabled)
+            reconfigureTriggers()
+            if (!ok) {
+                reportWrite(false)
+            } else {
+                _aliasSwitchMessage.value = if (enabled) "Emergency audio recording enabled." else "Emergency audio recording disabled."
             }
-            if (currentPhotoSeq == type) {
-                val alternatePhotoSeq = com.example.trigger.HardwareSequenceType.entries.firstOrNull { it != type && it != currentVideoSeq }
-                    ?: com.example.trigger.HardwareSequenceType.UP_DOWN_UP
-                preferencesRepository.setPhotoSequenceType(alternatePhotoSeq)
-                preferencesRepository.setPhotoSequenceClicks(alternatePhotoSeq.defaultClicks)
-                com.example.trigger.HardwareTriggerController.detectorB.sequenceType = alternatePhotoSeq
-            }
-            preferencesRepository.setAudioSequenceType(type)
-            com.example.trigger.HardwareTriggerController.detectorC.sequenceType = type
-            com.example.trigger.HardwareTriggerController.resetProgress()
         }
     }
 
     fun updateDiscreetVibrationEnabled(enabled: Boolean) {
-        viewModelScope.launch {
-            preferencesRepository.setDiscreetVibrationEnabled(enabled)
-        }
+        viewModelScope.launch { reportWrite(preferencesRepository.setDiscreetVibrationEnabled(enabled)) }
     }
 
     fun updateStartAtBootEnabled(enabled: Boolean) {
-        viewModelScope.launch {
-            preferencesRepository.setStartAtBootEnabled(enabled)
-        }
+        if (!protectedChangeAllowed()) return
+        viewModelScope.launch { reportWrite(preferencesRepository.setStartAtBootEnabled(enabled)) }
     }
 
     fun updateStealthNotificationMode(enabled: Boolean) {
-        viewModelScope.launch {
-            preferencesRepository.setStealthNotificationMode(enabled)
-        }
+        viewModelScope.launch { reportWrite(preferencesRepository.setStealthNotificationMode(enabled)) }
     }
 
     fun toggleShakeTrigger(enabled: Boolean) {
+        if (!protectedChangeAllowed()) return
         viewModelScope.launch {
-            preferencesRepository.setShakeTriggerEnabled(enabled)
+            if (!preferencesRepository.setShakeTriggerEnabled(enabled)) {
+                reportWrite(false)
+                return@launch
+            }
+            // The controller refreshes the trigger cache the service reads before deciding to run.
+            reconfigureTriggers()
+            val context = securityContext()
+            if (enabled) HardwareTriggerService.start(context) else HardwareTriggerService.stop(context)
             _aliasSwitchMessage.value = if (enabled) "Shake gesture trigger armed." else "Shake gesture trigger disabled."
         }
     }
 
     fun updateShakeSensitivity(sensitivity: Float) {
+        if (!protectedChangeAllowed()) return
         viewModelScope.launch {
-            preferencesRepository.setShakeSensitivity(sensitivity)
+            reportWrite(preferencesRepository.setShakeSensitivity(sensitivity))
+            reconfigureTriggers()
         }
     }
 
     fun toggleFakeCrashOnWrongPin(enabled: Boolean) {
         viewModelScope.launch {
-            preferencesRepository.setFakeCrashOnWrongPin(enabled)
-            _aliasSwitchMessage.value = if (enabled) "Fake crash disguise active." else "Standard PIN error active."
+            val ok = preferencesRepository.setFakeCrashOnWrongPin(enabled)
+            if (!ok) {
+                reportWrite(false)
+            } else {
+                _aliasSwitchMessage.value = if (enabled) "Fake crash disguise active." else "Standard PIN error active."
+            }
         }
     }
 
     fun toggleCalculatorDisguise(enabled: Boolean) {
         viewModelScope.launch {
-            val hasPin = userSettings.value.pinCodeHash.isNotBlank() || com.example.security.AppSecurityManager.hasPinConfigured(preferencesRepository.context)
+            val hasPin = AppSecurityManager.hasPinConfigured(securityContext())
             if (enabled && !hasPin) {
                 _aliasSwitchMessage.value = "Security PIN required! Set up a PIN first in Security & Options."
                 preferencesRepository.setCalculatorDisguiseEnabled(false)
                 return@launch
             }
-            preferencesRepository.setCalculatorDisguiseEnabled(enabled)
-            _aliasSwitchMessage.value = if (enabled) "Calculator Disguise Launch active." else "Calculator Disguise disabled."
-        }
-    }
-
-    /** Requires the current real PIN. A blank [pin] disables the panic PIN. */
-    fun updatePanicPin(pin: String, currentPin: String) {
-        viewModelScope.launch {
-            if (currentRealHash().isBlank()) {
-                _aliasSwitchMessage.value = "Set up a security PIN first."
-                return@launch
+            val ok = preferencesRepository.setCalculatorDisguiseEnabled(enabled)
+            if (!ok) {
+                reportWrite(false)
+            } else {
+                _aliasSwitchMessage.value = if (enabled) "Calculator Disguise Launch active." else "Calculator Disguise disabled."
             }
-            if (!authorizeSensitiveChange(currentPin)) return@launch
-            if (pin.isBlank()) {
-                preferencesRepository.setPanicPinCodeHash("")
-                _aliasSwitchMessage.value = "Panic Wipe PIN disabled."
-                return@launch
-            }
-            if (!AppSecurityManager.isValidPinFormat(pin)) {
-                _aliasSwitchMessage.value = "PIN must be 4 to 8 digits."
-                return@launch
-            }
-            if (pinCollides(pin, currentRealHash(), decoyHash())) {
-                _aliasSwitchMessage.value = "Panic PIN must differ from the security and decoy PINs."
-                return@launch
-            }
-            val hash = withContext(Dispatchers.Default) { AppSecurityManager.hashPin(pin) }
-            preferencesRepository.setPanicPinCodeHash(hash)
-            _aliasSwitchMessage.value = "Panic Wipe PIN configured."
-        }
-    }
-
-    fun clearPanicPin(currentPin: String) {
-        viewModelScope.launch {
-            if (!authorizeSensitiveChange(currentPin)) return@launch
-            preferencesRepository.setPanicPinCodeHash("")
-            _aliasSwitchMessage.value = "Panic Wipe PIN cleared."
-        }
-    }
-
-    /** Requires the current real PIN. A blank [pin] disables the decoy PIN. */
-    fun updateDecoyPin(pin: String, currentPin: String) {
-        viewModelScope.launch {
-            if (currentRealHash().isBlank()) {
-                _aliasSwitchMessage.value = "Set up a security PIN first."
-                return@launch
-            }
-            if (!authorizeSensitiveChange(currentPin)) return@launch
-            if (pin.isBlank()) {
-                preferencesRepository.setDecoyPinCodeHash("")
-                _aliasSwitchMessage.value = "Decoy PIN disabled."
-                return@launch
-            }
-            if (!AppSecurityManager.isValidPinFormat(pin)) {
-                _aliasSwitchMessage.value = "PIN must be 4 to 8 digits."
-                return@launch
-            }
-            if (pinCollides(pin, currentRealHash(), panicHash())) {
-                _aliasSwitchMessage.value = "Decoy PIN must differ from the security and panic PINs."
-                return@launch
-            }
-            val hash = withContext(Dispatchers.Default) { AppSecurityManager.hashPin(pin) }
-            preferencesRepository.setDecoyPinCodeHash(hash)
-            _aliasSwitchMessage.value = "Decoy PIN configured."
-        }
-    }
-
-    fun clearDecoyPin(currentPin: String) {
-        viewModelScope.launch {
-            if (!authorizeSensitiveChange(currentPin)) return@launch
-            preferencesRepository.setDecoyPinCodeHash("")
-            _aliasSwitchMessage.value = "Decoy PIN cleared."
         }
     }
 }
