@@ -15,6 +15,14 @@ mkdir -p "$OUT"
 
 log() { echo "[e2e] $*"; }
 
+adb root >/dev/null 2>&1 || true
+sleep 3
+adb wait-for-device
+KEYDEV="$(adb shell getevent -pl 2>/dev/null | tr -d '\r' | awk '/add device/{d=$4} /KEY_VOLUMEDOWN/{print d; exit}')"
+log "Volume key input device: ${KEYDEV:-none}"
+adb shell getevent -pl > "$OUT/getevent.txt" 2>&1 || true
+if [ -z "$KEYDEV" ]; then log "FAIL: no input device with volume keys"; exit 1; fi
+
 APK="$(ls "$APK_DIR"/*.apk | head -n1)"
 log "Installing $APK"
 adb install -r -g "$APK" || { log "install failed"; exit 1; }
@@ -42,20 +50,22 @@ is_recording() {
   adb shell dumpsys activity services "$PKG/$SVC" | grep -q "isForeground=true"
 }
 
-# Real hardware key events through the emulator console. `adb shell input keyevent` is
-# injected after accessibility key filtering, so the service would never see it.
+# Real hardware key events written to the kernel input device that owns the volume keys
+# (needs `adb root`). `adb shell input keyevent` is injected after accessibility key
+# filtering, so the service would never see it.
 press() {
-  adb emu event send "EV_KEY:$1:1" "EV_SYN:0:0" 2>&1 | tee -a "$OUT/emu-console.txt"
+  local code="$1"
+  adb shell "sendevent $KEYDEV 1 $code 1; sendevent $KEYDEV 0 0 0"
   sleep 0.08
-  adb emu event send "EV_KEY:$1:0" "EV_SYN:0:0" 2>&1 | tee -a "$OUT/emu-console.txt"
+  adb shell "sendevent $KEYDEV 1 $code 0; sendevent $KEYDEV 0 0 0"
   sleep 0.35
 }
 
 send_sequence() {
   # Default video sequence: Down - Up - Down.
-  press KEY_VOLUMEDOWN
-  press KEY_VOLUMEUP
-  press KEY_VOLUMEDOWN
+  press 114   # KEY_VOLUMEDOWN
+  press 115   # KEY_VOLUMEUP
+  press 114
 }
 
 wait_recording() {
