@@ -45,9 +45,9 @@ is_recording() {
 # Real hardware key events through the emulator console. `adb shell input keyevent` is
 # injected after accessibility key filtering, so the service would never see it.
 press() {
-  adb emu event send "EV_KEY:$1:1" "EV_SYN:0:0" >/dev/null
+  adb emu event send "EV_KEY:$1:1" "EV_SYN:0:0" 2>&1 | tee -a "$OUT/emu-console.txt"
   sleep 0.08
-  adb emu event send "EV_KEY:$1:0" "EV_SYN:0:0" >/dev/null
+  adb emu event send "EV_KEY:$1:0" "EV_SYN:0:0" 2>&1 | tee -a "$OUT/emu-console.txt"
   sleep 0.35
 }
 
@@ -77,7 +77,7 @@ stop_recording() {
 run_case() {
   local name="$1"
   local how="${2:-keys}"
-  adb shell log -t E2E "=== case $name ($how) ==="
+  adb shell log -t E2E "case-$name-$how"
   if [ "$how" = "simulate" ]; then
     adb shell am broadcast -n "$RECEIVER" -a com.example.debug.SIMULATE_SEQUENCE
   else
