@@ -98,9 +98,27 @@ run_case() {
     sleep 4
     adb logcat -d > "$OUT/logcat-$name.txt"
     adb shell dumpsys activity services "$PKG/$SVC" > "$OUT/dumpsys-$name.txt"
+    if [ "$how" = "simulate" ]; then
+      stop_recording
+      sleep 3
+      return 0
+    fi
+    # The same sequence again must stop the recording.
+    adb shell log -t E2E "case-$name-stop"
+    send_sequence
+    for _ in $(seq 1 20); do
+      if ! is_recording; then
+        log "PASS: $name (stopped by repeating the sequence)"
+        sleep 3
+        return 0
+      fi
+      sleep 1
+    done
+    log "FAIL: $name (repeating the sequence did not stop the recording)"
+    adb logcat -d > "$OUT/logcat-$name-stop.txt"
     stop_recording
     sleep 3
-    return 0
+    return 1
   fi
   log "FAIL: $name (RecordingService never became foreground)"
   adb logcat -d > "$OUT/logcat-$name.txt"

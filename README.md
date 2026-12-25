@@ -119,7 +119,7 @@ A sequence is a short pattern of volume-key taps. Four patterns exist: Down-Up-D
 
 Timing: the gap between two taps is 300 to 2000 ms (the user's "detection timeout", clamped by `TriggerTiming`). The whole sequence window is at least 1.5 s. A tap is a key-up with a duration of 400 ms or less and no auto-repeat. Two accepted steps must be at least 100 ms apart.
 
-A trigger only starts captures. It never stops a running recording, because stopping requires the unlocked app. If a video is already recording, the trigger leaves it running.
+A video or audio trigger toggles: the first sequence starts the capture and the same sequence again stops it. A repeat while a start is still in progress is ignored. The photo trigger takes one photo each time.
 
 Volume presses are ignored while the phone is ringing or in a call (audio mode is `IN_CALL`, `IN_COMMUNICATION`, `RINGTONE` or `CALL_SCREENING`). A key press received during call audio also starts a 4 s window in which later key steps are suppressed.
 

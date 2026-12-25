@@ -20,9 +20,9 @@ class TriggerLogicTest {
     )
 
     @Test
-    fun `video trigger never stops a running or starting recording`() {
-        assertEquals(VideoTriggerDecision.ALREADY_RECORDING, decideVideoTrigger(active()))
-        assertEquals(VideoTriggerDecision.ALREADY_RECORDING, decideVideoTrigger(RecordingState.Starting))
+    fun `video trigger stops a running recording and ignores a starting one`() {
+        assertEquals(VideoTriggerDecision.STOP, decideVideoTrigger(active()))
+        assertEquals(VideoTriggerDecision.ALREADY_STARTING, decideVideoTrigger(RecordingState.Starting))
     }
 
     @Test

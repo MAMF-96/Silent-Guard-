@@ -18,10 +18,13 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** What a video trigger should do given the current recording state. Triggers never stop. */
+/** What a video trigger should do given the current recording state. The trigger toggles. */
 enum class VideoTriggerDecision {
-    /** Already recording or a start is in progress: leave it running. */
-    ALREADY_RECORDING,
+    /** Recording: the same trigger stops it. */
+    STOP,
+
+    /** A start is in progress: ignore, so a quick repeat can't stop it before it begins. */
+    ALREADY_STARTING,
 
     /** A previous session is still being sealed: send START now (the service queues it). */
     START_QUEUED,
@@ -31,8 +34,8 @@ enum class VideoTriggerDecision {
 }
 
 fun decideVideoTrigger(state: RecordingState): VideoTriggerDecision = when (state) {
-    is RecordingState.Active,
-    is RecordingState.Starting -> VideoTriggerDecision.ALREADY_RECORDING
+    is RecordingState.Active -> VideoTriggerDecision.STOP
+    is RecordingState.Starting -> VideoTriggerDecision.ALREADY_STARTING
     is RecordingState.Stopping,
     is RecordingState.Saving -> VideoTriggerDecision.START_QUEUED
     else -> VideoTriggerDecision.START
@@ -275,8 +278,8 @@ object HardwareTriggerController {
     }
 
     /**
-     * Starts emergency video. Start-only: a running recording is never stopped by a trigger
-     * (stopping needs the unlocked app). During sealing START is sent and the service queues it.
+     * Toggles emergency video: starts it, or stops it if it is already recording.
+     * During sealing START is sent and the service queues it.
      */
     fun executeVideoTriggerAction(context: Context, preferencesRepository: PreferencesRepository? = null) {
         val appContext = context.applicationContext
@@ -292,11 +295,14 @@ object HardwareTriggerController {
                 val state = RecordingSessionController.recordingState.value
                 val decision = decideVideoTrigger(state)
 
-                if (decision == VideoTriggerDecision.ALREADY_RECORDING) {
-                    Log.i(TAG, "HARDWARE TRIGGER: video already recording; left running")
-                    if (vibrate && state is RecordingState.Active) {
-                        HapticFeedback.vibrate(appContext, HapticFeedback.Pattern.STARTED)
-                    }
+                if (decision == VideoTriggerDecision.ALREADY_STARTING) {
+                    Log.i(TAG, "HARDWARE TRIGGER: video start already in progress; ignored")
+                    return@launch
+                }
+                if (decision == VideoTriggerDecision.STOP) {
+                    Log.w(TAG, "HARDWARE TRIGGER: stopping video recording")
+                    RecordingSessionController.stopRecording(appContext, "Hardware Key Trigger")
+                    if (vibrate) HapticFeedback.vibrate(appContext, HapticFeedback.Pattern.STOPPED)
                     return@launch
                 }
 
@@ -355,7 +361,7 @@ object HardwareTriggerController {
         }
     }
 
-    /** Starts emergency audio. Start-only, like video. */
+    /** Toggles emergency audio, like video. */
     private fun executeAudioTriggerAction(context: Context, preferencesRepository: PreferencesRepository?) {
         val appContext = context.applicationContext
         val repo = preferencesRepository ?: PreferencesRepository(appContext)
@@ -365,8 +371,9 @@ object HardwareTriggerController {
                 val settings = repo.userSettingsFlow.first()
                 val vibrate = settings.discreetVibrationEnabled
                 if (EmergencyAudioRecordingController.isRecording.value) {
-                    Log.i(TAG, "HARDWARE TRIGGER: audio already recording; left running")
-                    if (vibrate) HapticFeedback.vibrate(appContext, HapticFeedback.Pattern.STARTED)
+                    Log.w(TAG, "HARDWARE TRIGGER: stopping emergency audio")
+                    EmergencyAudioRecordingController.stopRecording(appContext)
+                    if (vibrate) HapticFeedback.vibrate(appContext, HapticFeedback.Pattern.STOPPED)
                     return@launch
                 }
                 Log.w(TAG, "HARDWARE TRIGGER: starting emergency audio")
