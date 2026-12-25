@@ -15,8 +15,4 @@ class SwitchLauncherAliasUseCase(private val iconSwitchManager: IconSwitchManage
     fun resolveAliasForName(name: String): LauncherAlias {
         return iconSwitchManager.resolveAliasForName(name)
     }
-
-    fun getCurrentlyActive(): LauncherAlias {
-        return iconSwitchManager.getCurrentlyEnabledAlias()
-    }
 }

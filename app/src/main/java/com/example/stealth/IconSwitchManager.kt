@@ -86,26 +86,6 @@ class IconSwitchManager(
         return switchAlias(targetAlias)
     }
 
-    fun getCurrentlyEnabledAlias(): LauncherAlias {
-        return try {
-            for (alias in LauncherAlias.entries) {
-                try {
-                    val component = ComponentName(packageName, alias.aliasClassName)
-                    val state = packageManager.getComponentEnabledSetting(component)
-                    if (state == PackageManager.COMPONENT_ENABLED_STATE_ENABLED) {
-                        return alias
-                    }
-                } catch (e: Exception) {
-                    Log.w(TAG, "Safe check: skipped alias ${alias.aliasName}: ${e.message}")
-                }
-            }
-            LauncherAlias.DEFAULT
-        } catch (e: Exception) {
-            Log.e(TAG, "Safe check: fallback to DEFAULT alias", e)
-            LauncherAlias.DEFAULT
-        }
-    }
-
     private fun restoreDefaultAlias() {
         try {
             val mainActivityComponent = ComponentName(packageName, "com.example.MainActivity")

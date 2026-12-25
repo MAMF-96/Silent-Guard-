@@ -57,15 +57,6 @@ object CustomShortcutManager {
         }
     }
 
-    fun isPinShortcutSupported(context: Context): Boolean {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val shortcutManager = context.getSystemService(ShortcutManager::class.java)
-            shortcutManager?.isRequestPinShortcutSupported == true
-        } else {
-            false
-        }
-    }
-
     fun createShortcutBitmap(
         context: Context,
         glyph: CustomIconGlyph,

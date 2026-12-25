@@ -42,8 +42,8 @@ import com.example.ui.theme.LocalCustomTheme
 import com.example.ui.theme.semantic
 
 /**
- * Emergency Photo Capture Button mirroring the Emergency Video RecordingButton styling.
- * Supports single-shot trigger with reactive pulsing aura and feedback state.
+ * Emergency photo capture button with a pulsing aura. Each tap captures one photo;
+ * the subtitle reports the saving state and the saved-photo count.
  */
 @Composable
 fun EmergencyPhotoButton(

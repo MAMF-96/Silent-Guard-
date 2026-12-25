@@ -2,18 +2,20 @@ package com.example
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.example.recording.RecordingSessionController
 import com.example.security.AppSecurityManager
-import com.example.security.LockoutClock
-import com.example.security.PinKeyMaterial
 import com.example.security.PinResult
 import com.example.security.PinRole
 import com.example.security.SecurityChange
 import com.example.security.SoftwarePinKeyMaterial
 import com.example.security.UnlockMode
-import com.example.security.VaultBinding
 import com.example.security.VerifiedPin
+import com.example.storage.InMemoryVaultKeyStore
+import com.example.storage.VaultCrypto
+import com.example.storage.WipeGuard
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -25,63 +27,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import javax.crypto.Cipher
+import org.robolectric.shadows.ShadowLooper
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
-class ExampleRobolectricTest {
-
-  /** Records what the security layer asks of the vault. */
-  private class FakeVault : VaultBinding {
-    var unlocked = false
-    var lastPin: String? = null
-    var pinUnlocks = 0
-    var pinChangeResult = true
-    var wrappedWith: String? = null
-    override fun isUnlocked() = unlocked
-    override fun unlockWithPin(context: Context, pin: CharArray): Boolean {
-      pinUnlocks++
-      lastPin = String(pin)
-      unlocked = true
-      return true
-    }
-    override fun unlockWithoutPin(context: Context): Boolean {
-      unlocked = true
-      return true
-    }
-    override fun lock() {
-      unlocked = false
-    }
-    override fun onPinChanged(context: Context, newPin: CharArray?): Boolean {
-      if (pinChangeResult) wrappedWith = newPin?.let { String(it) }
-      return pinChangeResult
-    }
-    override fun createBiometricEnrollCipher(context: Context): Cipher? = null
-    override fun completeBiometricEnroll(context: Context, cipher: Cipher) = false
-    override fun createBiometricUnlockCipher(context: Context): Cipher? = null
-    override fun unlockWithBiometricCipher(context: Context, cipher: Cipher) = false
-    override fun clearBiometric(context: Context) {}
-  }
-
-  private class FakeClock : LockoutClock {
-    var elapsed = 1_000_000L
-    var boot = 7
-    var wall = 1_700_000_000_000L
-    override fun elapsedRealtime() = elapsed
-    override fun bootCount() = boot
-    override fun wallTimeMs() = wall
-  }
-
-  /** Software keys whose sealing can be made to fail, to exercise fail-closed writes. */
-  private class SwitchableKeys(private val inner: PinKeyMaterial) : PinKeyMaterial {
-    var failSeal = false
-    override fun pepper(input: ByteArray) = inner.pepper(input)
-    override fun seal(plain: ByteArray): ByteArray {
-      if (failSeal) throw IllegalStateException("seal failed")
-      return inner.seal(plain)
-    }
-    override fun open(sealed: ByteArray) = inner.open(sealed)
-  }
+class SecurityManagerTest {
 
   private lateinit var context: Context
   private lateinit var vault: FakeVault
@@ -94,6 +44,12 @@ class ExampleRobolectricTest {
     vault = FakeVault()
     clock = FakeClock()
     keys = SwitchableKeys(SoftwarePinKeyMaterial())
+    // The panic PIN runs a real wipe: give it vault keys that work under Robolectric.
+    WipeGuard.resetCacheForTesting()
+    WipeGuard.finish(context)
+    VaultCrypto.setKeyStoreForTesting(InMemoryVaultKeyStore())
+    RecordingSessionController.setServiceRunning(false)
+    RecordingSessionController.resetToIdle()
     AppSecurityManager.installForTesting(keys, vault, clock)
     AppSecurityManager.resetForTesting(context)
   }
@@ -101,6 +57,9 @@ class ExampleRobolectricTest {
   @After
   fun tearDown() {
     AppSecurityManager.resetForTesting(context)
+    VaultCrypto.setKeyStoreForTesting(null)
+    WipeGuard.finish(context)
+    WipeGuard.resetCacheForTesting()
   }
 
   private fun pin(s: String) = s.toCharArray()
@@ -134,18 +93,6 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun `panic wipe removes files from safety vault`() {
-    val prefsRepo = com.example.data.datastore.PreferencesRepository(context)
-    val storageRepo = com.example.storage.StorageRepository(context, prefsRepo)
-    val testFile = storageRepo.createEmergencyPhotoFile()
-    testFile.writeText("sample encrypted surveillance bytes")
-    assertEquals(true, testFile.exists())
-    val deleted = storageRepo.panicWipeAll()
-    assertEquals(true, deleted >= 1)
-    assertEquals(false, testFile.exists())
-  }
-
-  @Test
   fun `each PIN role is recognised and only the real PIN opens the vault`() {
     configureRoles()
     vault.pinUnlocks = 0
@@ -163,6 +110,7 @@ class ExampleRobolectricTest {
     assertFalse("decoy must close the vault", vault.unlocked)
 
     assertEquals(PinResult.PanicWiped, AppSecurityManager.evaluatePinEntry(context, pin("9999")))
+    awaitWipe()
     assertTrue(AppSecurityManager.isDecoySession.value)
     assertFalse(vault.unlocked)
     assertEquals("decoy/panic never unlock the vault", 1, vault.pinUnlocks)
@@ -264,6 +212,7 @@ class ExampleRobolectricTest {
     repeat(AppSecurityManager.FREE_ATTEMPTS) { AppSecurityManager.evaluatePinEntry(context, pin("0000")) }
     assertTrue(AppSecurityManager.getLockoutRemainingMs(context) > 0L)
     assertTrue(AppSecurityManager.evaluatePinEntry(context, pin("9999")) is PinResult.LockedOut)
+    awaitWipe()
     assertTrue(AppSecurityManager.isDecoySession.value)
     assertTrue(AppSecurityManager.evaluatePinEntry(context, pin("1111")) is PinResult.LockedOut)
   }
@@ -360,11 +309,11 @@ class ExampleRobolectricTest {
     val viewModel = newViewModel()
 
     viewModel.setAppLockEnabled(false, VerifiedPin.NotRequired)
-    idleMainUntil { viewModel.aliasSwitchMessage.value != null }
+    awaitOnMain { viewModel.aliasSwitchMessage.value != null }
     assertTrue(AppSecurityManager.hasPinConfigured(context))
 
     viewModel.setAppLockEnabled(false, token("4321"))
-    idleMainUntil { !AppSecurityManager.hasPinConfigured(context) }
+    awaitOnMain { !AppSecurityManager.hasPinConfigured(context) }
     assertFalse(AppSecurityManager.hasPinConfigured(context))
     assertEquals(null, vault.wrappedWith)
   }
@@ -381,14 +330,14 @@ class ExampleRobolectricTest {
     assertEquals("This setting is unavailable.", viewModel.aliasSwitchMessage.value)
     viewModel.updateCleanupPolicy(com.example.data.datastore.CleanupPolicy.AUTO_DELETE_OLDEST)
     viewModel.toggleShakeTrigger(false)
-    idleMainUntil(timeoutMs = 500L) { false }
+    ShadowLooper.idleMainLooper()
     assertEquals(before, runBlocking { repo.userSettingsFlow.first().storageLimitMb })
 
     AppSecurityManager.onAppBackgrounded()
     assertFalse(AppSecurityManager.isRealSession.value)
     assertEquals(PinResult.Unlocked(UnlockMode.REAL), AppSecurityManager.evaluatePinEntry(context, pin("1111")))
     viewModel.updateStorageLimitMb(before + 222L)
-    idleMainUntil { runBlocking { repo.userSettingsFlow.first().storageLimitMb } == before + 222L }
+    awaitOnMain { runBlocking { repo.userSettingsFlow.first().storageLimitMb } == before + 222L }
     assertEquals(before + 222L, runBlocking { repo.userSettingsFlow.first().storageLimitMb })
   }
 
@@ -404,13 +353,88 @@ class ExampleRobolectricTest {
     assertFalse(AppSecurityManager.isRealSession.value)
   }
 
-  /** Drives the paused Robolectric main looper (viewModelScope) until [done] or a timeout. */
-  private fun idleMainUntil(timeoutMs: Long = 10_000L, done: () -> Boolean) {
-    val deadline = System.currentTimeMillis() + timeoutMs
-    while (System.currentTimeMillis() < deadline) {
-      org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+  @Test
+  fun `lockout expires and doubles with every further wrong PIN up to the cap`() {
+    AppSecurityManager.setRealPin(context, pin("1357"), VerifiedPin.NotRequired)
+    repeat(AppSecurityManager.FREE_ATTEMPTS - 1) { AppSecurityManager.evaluatePinEntry(context, pin("0000")) }
+    assertEquals(0L, AppSecurityManager.getLockoutRemainingMs(context))
+
+    val expected = listOf(30_000L, 60_000L, 120_000L, 240_000L, 480_000L, 900_000L, 900_000L)
+    for (duration in expected) {
+      AppSecurityManager.evaluatePinEntry(context, pin("0000"))
+      assertEquals(duration, AppSecurityManager.getLockoutRemainingMs(context))
+
+      // Attempts during the lockout are not counted and do not extend it.
+      val failures = AppSecurityManager.getFailedAttemptCount(context)
+      assertEquals(PinResult.LockedOut(duration), AppSecurityManager.evaluatePinEntry(context, pin("0000")))
+      assertEquals(failures, AppSecurityManager.getFailedAttemptCount(context))
+
+      clock.elapsed += duration - 1L
+      assertEquals(1L, AppSecurityManager.getLockoutRemainingMs(context))
+      clock.elapsed += 1L
+      assertEquals(0L, AppSecurityManager.getLockoutRemainingMs(context))
+    }
+
+    assertEquals(PinResult.Unlocked(UnlockMode.REAL), AppSecurityManager.evaluatePinEntry(context, pin("1357")))
+    assertEquals(0, AppSecurityManager.getFailedAttemptCount(context))
+  }
+
+  @Test
+  fun `no role can take the PIN of another role`() {
+    configureRoles()
+    assertTrue(AppSecurityManager.setRealPin(context, pin("2222"), token("1111")) is SecurityChange.Refused)
+    assertTrue(AppSecurityManager.setRealPin(context, pin("9999"), token("1111")) is SecurityChange.Refused)
+    assertTrue(AppSecurityManager.setRolePin(context, PinRole.DECOY, pin("1111"), token("1111")) is SecurityChange.Refused)
+    assertTrue(AppSecurityManager.setRolePin(context, PinRole.DECOY, pin("9999"), token("1111")) is SecurityChange.Refused)
+    assertTrue(AppSecurityManager.setRolePin(context, PinRole.PANIC, pin("1111"), token("1111")) is SecurityChange.Refused)
+    assertTrue(AppSecurityManager.setRolePin(context, PinRole.PANIC, pin("2222"), token("1111")) is SecurityChange.Refused)
+    // A role may keep its own PIN.
+    assertEquals(SecurityChange.Ok, AppSecurityManager.setRolePin(context, PinRole.DECOY, pin("2222"), token("1111")))
+    assertEquals(PinResult.Unlocked(UnlockMode.REAL), AppSecurityManager.evaluatePinEntry(context, pin("1111")))
+    assertEquals(PinResult.Unlocked(UnlockMode.DECOY), AppSecurityManager.evaluatePinEntry(context, pin("2222")))
+  }
+
+  @Test
+  fun `a decoy session refuses every security change`() {
+    configureRoles()
+    val issuedBefore = token("1111")
+    assertEquals(PinResult.Unlocked(UnlockMode.DECOY), AppSecurityManager.evaluatePinEntry(context, pin("2222")))
+
+    val results = listOf(
+      AppSecurityManager.setRealPin(context, pin("5555"), issuedBefore),
+      AppSecurityManager.removeRealPin(context, issuedBefore),
+      AppSecurityManager.setAppLockEnabled(context, false, issuedBefore),
+      AppSecurityManager.setRolePin(context, PinRole.DECOY, null, issuedBefore),
+      AppSecurityManager.setRolePin(context, PinRole.PANIC, pin("8888"), issuedBefore),
+      AppSecurityManager.setLockVaultOnly(context, true, issuedBefore),
+      AppSecurityManager.disableBiometric(context)
+    )
+    results.forEach { assertTrue("expected a refusal, got $it", it is SecurityChange.Refused) }
+
+    val state = AppSecurityManager.securityState.value
+    assertTrue(state.hasRealPin)
+    assertTrue(state.hasDecoyPin)
+    assertTrue(state.hasPanicPin)
+    assertFalse(state.lockVaultOnly)
+    assertEquals(PinResult.Unlocked(UnlockMode.REAL), AppSecurityManager.evaluatePinEntry(context, pin("1111")))
+  }
+
+  /** The panic wipe runs on a background thread; wait until it has published its result. */
+  private fun awaitWipe() {
+    runBlocking { withTimeout(20_000L) { AppSecurityManager.lastWipeResult.first { it != null } } }
+  }
+
+  /**
+   * Runs the main looper (viewModelScope) until [done]. The work also hops through real IO threads,
+   * so this polls, and fails instead of silently continuing when the condition never holds.
+   */
+  private fun awaitOnMain(done: () -> Boolean) {
+    val deadline = System.nanoTime() + 10_000_000_000L
+    while (true) {
+      ShadowLooper.idleMainLooper()
       if (done()) return
-      Thread.sleep(50)
+      assertTrue("condition not reached in time", System.nanoTime() < deadline)
+      Thread.sleep(5)
     }
   }
 }

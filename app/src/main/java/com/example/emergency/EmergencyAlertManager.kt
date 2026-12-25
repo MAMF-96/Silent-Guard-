@@ -3,7 +3,7 @@ package com.example.emergency
 import android.content.Context
 import com.example.feedback.HapticFeedback
 
-/** Kept for existing callers; delegates to [HapticFeedback]. */
+/** Haptic cues for emergency capture start and stop, delegating to [HapticFeedback]. */
 object EmergencyAlertManager {
 
     fun triggerDiscreetStartHaptic(context: Context) {

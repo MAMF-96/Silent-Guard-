@@ -9,56 +9,29 @@
     <string name="alias_tasks_label">Daily Tasks</string>
     <string name="alias_audio_label">Voice Recorder</string>
     <string name="alias_clock_label">Clock &amp; Timer</string>
-    <string name="alias_reader_label">Document Reader</string>
-    <string name="alias_compass_label">Compass</string>
-    <string name="alias_flashlight_label">Utility Light</string>
     <string name="alias_calendar_label">Calendar</string>
     <string name="alias_calendar_agenda_label">Agenda</string>
-    <string name="alias_shield_aegis_label">Silent Shield</string>
     <string name="alias_shield_emblem_label">Silent Shield (Emblem)</string>
     <string name="alias_shield_apex_label">Silent Shield (Apex)</string>
 
     <!-- Notification -->
-    <string name="notification_channel_name">Background service</string>
-    <string name="notification_channel_desc">Shown while a capture runs in the background</string>
-    <string name="notification_title_recording">Background service</string>
-    <string name="notification_text_recording">Running</string>
-    <string name="notification_action_stop">Stop Recording</string>
-    <string name="notification_action_open">Open</string>
 
     <!-- Dashboard -->
-    <string name="system_ready">SYSTEM SECURE &amp; READY</string>
-    <string name="system_recording">RECORDING ACTIVE</string>
-    <string name="start_recording">START RECORDING</string>
-    <string name="stop_recording">STOP RECORDING</string>
-    <string name="background_safety_mode">Background Safety Mode Active</string>
     <string name="background_safety_desc">You may leave the app. Recording continues safely in the background.</string>
 
     <!-- Vault -->
-    <string name="vault_title">Secure Vault</string>
-    <string name="vault_empty">No recordings saved yet.</string>
-    <string name="confirm_delete_title">Delete Recording</string>
-    <string name="confirm_delete_message">Are you sure you want to permanently delete this safety recording?</string>
 
     <!-- Hardware Trigger Service & Emergency Alerts -->
     <string name="trigger_channel_name">Background service</string>
     <string name="trigger_channel_desc">Shown while the motion shortcut is active</string>
     <string name="trigger_notif_title">Background service</string>
-    <string name="trigger_notif_title_disguised">System Audio Enhancer</string>
     <string name="trigger_notif_desc">Motion shortcut active</string>
-    <string name="trigger_notif_desc_disguised">Sound optimization service running</string>
     <string name="accessibility_service_description">Detects short volume-button press sequences, also on the lock screen and in other apps, to start a shortcut action such as a recording. It only reads volume key presses, never blocks them, and reads no screen content.</string>
     <string name="accessibility_service_label">Volume key shortcuts</string>
     <string name="trigger_fallback_channel_name">Pending actions</string>
     <string name="trigger_fallback_channel_desc">Asks you to tap when a background action could not start on its own</string>
     <string name="trigger_fallback_title">Tap to continue</string>
     <string name="trigger_fallback_text">Tap to finish the action you started.</string>
-    <string name="background_setup_accessibility_title">Background volume-key trigger</string>
-    <string name="background_setup_accessibility_desc">Enable the Silent Guard accessibility service so your volume-key sequence works while the app is closed or the screen is locked. It only reads volume key presses and never consumes them.</string>
-    <string name="background_setup_battery_title">Battery optimization</string>
-    <string name="background_setup_battery_desc">Allow Silent Guard to run unrestricted so the system does not stop the trigger in the background.</string>
-    <string name="emergency_alert_title">EMERGENCY ALERT TRIGGERED</string>
-    <string name="emergency_alert_desc">Silent Guard emergency protocol initiated via hardware key sequence.</string>
     <string name="tile_record_label">Quick action</string>
     <string name="tile_record_recording">Quick action</string>
     <string name="tile_subtitle_active">On – tap to stop</string>
