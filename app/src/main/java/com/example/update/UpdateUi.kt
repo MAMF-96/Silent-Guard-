@@ -47,7 +47,6 @@ fun UpdateAvailableDialog() {
     val available = (state as? UpdateState.Available)?.update ?: return
     var hidden by remember(available.versionCode) { mutableStateOf(AppUpdater.isDismissed(context, available)) }
     if (hidden) return
-    val scope = rememberCoroutineScope()
     val busy = captureRunning()
     AlertDialog(
         onDismissRequest = { AppUpdater.dismiss(context, available); hidden = true },
@@ -63,7 +62,7 @@ fun UpdateAvailableDialog() {
                 enabled = !busy,
                 onClick = {
                     hidden = true
-                    startUpdate(context, available, scope)
+                    startUpdate(context, available)
                 },
                 modifier = Modifier.testTag("update_now_button")
             ) { Text(stringResource(R.string.update_now)) }
@@ -76,16 +75,12 @@ fun UpdateAvailableDialog() {
     )
 }
 
-private fun startUpdate(
-    context: android.content.Context,
-    update: AvailableUpdate,
-    scope: kotlinx.coroutines.CoroutineScope
-) {
+private fun startUpdate(context: android.content.Context, update: AvailableUpdate) {
     if (!AppUpdater.canInstall(context)) {
         AppUpdater.openInstallPermissionSettings(context)
         return
     }
-    scope.launch { AppUpdater.downloadAndInstall(context, update) }
+    AppUpdater.startUpdate(context, update)
 }
 
 /** Settings > About: current version, status, check now, automatic checks. */
@@ -136,7 +131,7 @@ fun UpdatesPanel(
             if (busy) Text(stringResource(R.string.update_wait_recording), color = MaterialTheme.colorScheme.error)
             Button(
                 enabled = !busy,
-                onClick = { startUpdate(context, available, scope) },
+                onClick = { startUpdate(context, available) },
                 modifier = Modifier.fillMaxWidth().testTag("update_install_button")
             ) { Text(stringResource(R.string.update_now)) }
         } else {

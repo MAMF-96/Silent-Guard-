@@ -120,7 +120,8 @@ object AppUpdater {
 
     suspend fun check(context: Context) {
         val current = _state.value
-        if (current is UpdateState.Checking || current is UpdateState.Downloading || current is UpdateState.Installing) return
+        if (current is UpdateState.Checking) return
+        if ((current is UpdateState.Downloading || current is UpdateState.Installing) && installJob?.isActive == true) return
         _state.value = UpdateState.Checking
         _state.value = withContext(Dispatchers.IO) {
             try {
@@ -159,22 +160,40 @@ object AppUpdater {
         runCatching { context.startActivity(intent) }
     }
 
-    suspend fun downloadAndInstall(context: Context, update: AvailableUpdate) {
+    @Volatile
+    private var installJob: kotlinx.coroutines.Job? = null
+
+    /**
+     * Starts the download and install on an app-wide scope, so closing the dialog or leaving
+     * the screen does not cancel it halfway.
+     */
+    fun startUpdate(context: Context, update: AvailableUpdate) {
+        if (installJob?.isActive == true) return
         val app = context.applicationContext
+        installJob = TriggerServiceStarter.scope.launch { downloadAndInstall(app, update) }
+    }
+
+    private suspend fun downloadAndInstall(app: Context, update: AvailableUpdate) {
         _state.value = UpdateState.Downloading(update, 0f)
-        val apk = withContext(Dispatchers.IO) { download(app, update) }
-        if (apk == null) {
-            _state.value = UpdateState.Failed(FailReason.DOWNLOAD)
-            return
+        try {
+            val apk = withContext(Dispatchers.IO) { download(app, update) }
+            if (apk == null) {
+                _state.value = UpdateState.Failed(FailReason.DOWNLOAD)
+                return
+            }
+            val genuine = withContext(Dispatchers.IO) { sameSigner(app, apk) }
+            if (!genuine) {
+                apk.delete()
+                _state.value = UpdateState.Failed(FailReason.SIGNATURE)
+                return
+            }
+            _state.value = UpdateState.Installing(update)
+            val ok = withContext(Dispatchers.IO) { install(app, apk) }
+            if (!ok) _state.value = UpdateState.Failed(FailReason.INSTALL)
+        } catch (e: Exception) {
+            Log.e(TAG, "Update failed", e)
+            _state.value = UpdateState.Failed(FailReason.INSTALL)
         }
-        if (!sameSigner(app, apk)) {
-            apk.delete()
-            _state.value = UpdateState.Failed(FailReason.SIGNATURE)
-            return
-        }
-        _state.value = UpdateState.Installing(update)
-        val ok = withContext(Dispatchers.IO) { install(app, apk) }
-        if (!ok) _state.value = UpdateState.Failed(FailReason.INSTALL)
     }
 
     internal fun onInstallFailed() {
