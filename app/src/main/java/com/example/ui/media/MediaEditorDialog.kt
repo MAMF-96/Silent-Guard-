@@ -97,7 +97,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
+import com.example.ui.theme.monoFont
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -117,6 +117,8 @@ import com.example.ui.components.CyberCard
 import com.example.ui.components.rememberReducedMotion
 import com.example.ui.theme.LocalAppDimensions
 import com.example.ui.theme.LocalCustomTheme
+import com.example.ui.theme.LocalGlass
+import com.example.ui.components.ambientBackground
 import com.example.ui.theme.semantic
 import java.io.File
 import java.text.SimpleDateFormat
@@ -173,7 +175,7 @@ fun MediaEditorDialog(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(theme.background)
+                .ambientBackground()
                 .testTag("media_editor_dialog")
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
@@ -181,8 +183,8 @@ fun MediaEditorDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(theme.surface)
-                        .border(0.5.dp, theme.border)
+                        .background(LocalGlass.current.fillStrong)
+                        .border(1.dp, LocalGlass.current.divider)
                         .padding(horizontal = dims.paddingMedium, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -498,7 +500,7 @@ private fun PhotoEditorContent(
                             text = "SG-VERIFIED • ${SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date())}",
                             color = Color.White,
                             fontSize = 12.sp,
-                            fontFamily = FontFamily.Monospace,
+                            fontFamily = monoFont,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -541,7 +543,7 @@ private fun PhotoEditorContent(
 
         // Active Tool Sub-Panel
         CyberCard(
-            borderColor = theme.border,
+            borderColor = null,
             modifier = Modifier.fillMaxWidth().heightIn(max = maxPanelHeight())
         ) {
             Column(
@@ -790,7 +792,7 @@ private fun TrimTimes(startMs: Long, endMs: Long) {
                     formatMs(value),
                     color = theme.textPrimary,
                     style = MaterialTheme.typography.titleSmall,
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = monoFont,
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -1181,7 +1183,7 @@ private fun AudioEditorContent(
 
         // Trimmer Range Slider & Nudge Panel
         CyberCard(
-            borderColor = theme.border,
+            borderColor = null,
             modifier = Modifier.fillMaxWidth().heightIn(max = maxPanelHeight())
         ) {
             Column(

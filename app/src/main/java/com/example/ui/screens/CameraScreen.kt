@@ -94,7 +94,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontFamily
+import com.example.ui.theme.monoFont
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -110,11 +110,13 @@ import com.example.recording.RecordingErrorType
 import com.example.recording.RecordingState
 import com.example.security.AppSecurityManager
 import com.example.ui.components.CyberCard
+import com.example.ui.components.IconTile
 import com.example.ui.components.EmergencyPhotoButton
 import com.example.ui.components.LensSelector
 import com.example.ui.components.TechBadge
 import com.example.ui.components.rememberReducedMotion
 import com.example.ui.theme.LocalCustomTheme
+import com.example.ui.theme.LocalGlass
 import com.example.ui.theme.semantic
 import com.example.ui.viewmodel.CameraViewModel
 import java.util.Date
@@ -317,10 +319,10 @@ fun CameraScreen(
         }
     }
 
+    // Transparent: the navigation scaffold draws the ambient glass backdrop.
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(theme.background)
     ) {
         // Mode 1: Active Background Recording Session is Running
         if (isRecording) {
@@ -378,7 +380,7 @@ fun CameraScreen(
                             color = theme.textPrimary,
                             style = MaterialTheme.typography.displayMedium,
                             fontWeight = FontWeight.Black,
-                            fontFamily = FontFamily.Monospace
+                            fontFamily = monoFont
                         )
 
                         Text(
@@ -524,11 +526,12 @@ fun CameraScreen(
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.Security,
-                            contentDescription = null,
-                            tint = theme.primary,
-                            modifier = Modifier.size(48.dp)
+                        IconTile(
+                            icon = Icons.Filled.Security,
+                            color = theme.primary,
+                            size = 72.dp,
+                            iconSize = 34.dp,
+                            radius = 22.dp
                         )
 
                         Text(
@@ -653,9 +656,9 @@ fun CameraScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(theme.surface.copy(alpha = 0.90f))
-                        .border(1.dp, theme.border, RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(LocalGlass.current.fillStrong)
+                        .border(1.dp, LocalGlass.current.borderStrong, RoundedCornerShape(16.dp))
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
@@ -764,9 +767,9 @@ fun CameraScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(theme.surface.copy(alpha = 0.92f))
-                            .border(1.dp, theme.primary.copy(alpha = 0.3f), RoundedCornerShape(16.dp))
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(LocalGlass.current.fillStrong)
+                            .border(1.dp, LocalGlass.current.borderStrong, RoundedCornerShape(20.dp))
                             .verticalScroll(rememberScrollState())
                             .padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -794,9 +797,9 @@ fun CameraScreen(
                             Row(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(theme.surfaceElevated.copy(alpha = 0.7f))
-                                    .border(1.dp, theme.border, RoundedCornerShape(8.dp))
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(LocalGlass.current.well)
+                                    .border(1.dp, theme.border, RoundedCornerShape(12.dp))
                                     .padding(horizontal = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)

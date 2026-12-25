@@ -1,6 +1,7 @@
 package com.example.ui.screens.settings
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -9,7 +10,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -28,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -37,6 +39,20 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.ui.components.HairlineDivider
+import com.example.ui.components.IconTile
+import com.example.ui.theme.AmberDeep
+import com.example.ui.theme.AmberNeon
+import com.example.ui.theme.CrimsonDeep
+import com.example.ui.theme.CrimsonNeon
+import com.example.ui.theme.EmeraldDeep
+import com.example.ui.theme.EmeraldNeon
+import com.example.ui.theme.LocalCustomTheme
+import com.example.ui.theme.LocalGlass
+import com.example.ui.theme.SlateDeep
+import com.example.ui.theme.SlateNeon
+import com.example.ui.theme.VioletDeep
+import com.example.ui.theme.VioletNeon
 import com.example.ui.theme.semantic
 
 /** The settings home list → detail pages. */
@@ -63,35 +79,61 @@ internal fun SettingsHome(
     triggerNeedsAttention: Boolean,
     onOpen: (SettingsSection) -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            text = stringResource(R.string.settings_title),
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.semantics { heading() }
-        )
-        HelpText(stringResource(R.string.settings_subtitle))
-        sections.forEach { section ->
-            SettingsHomeRow(
-                section = section,
-                attention = section == SettingsSection.TRIGGERS && triggerNeedsAttention,
-                onClick = { onOpen(section) }
+    val glass = LocalGlass.current
+    val panelShape = RoundedCornerShape(16.dp)
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = stringResource(R.string.settings_title),
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.semantics { heading() }
             )
+            HelpText(stringResource(R.string.settings_subtitle))
         }
+        // One glass panel, rows separated by hairlines (CamHub list treatment).
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(panelShape)
+                .background(glass.fill)
+                .border(1.dp, glass.border, panelShape)
+        ) {
+            sections.forEachIndexed { index, section ->
+                if (index > 0) HairlineDivider(Modifier.padding(start = 70.dp))
+                SettingsHomeRow(
+                    section = section,
+                    attention = section == SettingsSection.TRIGGERS && triggerNeedsAttention,
+                    onClick = { onOpen(section) }
+                )
+            }
+        }
+    }
+}
+
+/** Decorative tile colour per section; deep variants on light surfaces keep >= 3:1 for the glyph. */
+@Composable
+private fun sectionTint(section: SettingsSection): Color {
+    val dark = LocalCustomTheme.current.isDark
+    return when (section) {
+        SettingsSection.GENERAL, SettingsSection.DISGUISE -> if (dark) VioletNeon else VioletDeep
+        SettingsSection.RECORDING, SettingsSection.DURESS -> if (dark) CrimsonNeon else CrimsonDeep
+        SettingsSection.TRIGGERS -> if (dark) AmberNeon else AmberDeep
+        SettingsSection.STORAGE -> if (dark) EmeraldNeon else EmeraldDeep
+        SettingsSection.SECURITY -> MaterialTheme.colorScheme.primary
+        SettingsSection.ABOUT -> if (dark) SlateNeon else SlateDeep
     }
 }
 
 @Composable
 private fun SettingsHomeRow(section: SettingsSection, attention: Boolean, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(12.dp)
+    val warning = MaterialTheme.semantic.warning
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 64.dp)
-            .clip(shape)
-            .border(1.dp, if (attention) MaterialTheme.semantic.warning else scheme.outline, shape)
+            .heightIn(min = 68.dp)
+            .then(if (attention) Modifier.background(warning.copy(alpha = 0.10f)) else Modifier)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) { }
             .padding(horizontal = 16.dp, vertical = 12.dp)
@@ -99,12 +141,14 @@ private fun SettingsHomeRow(section: SettingsSection, attention: Boolean, onClic
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Icon(section.icon, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(24.dp))
+        IconTile(
+            icon = if (attention) Icons.Filled.Warning else section.icon,
+            color = if (attention) warning else sectionTint(section)
+        )
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 text = stringResource(section.titleRes),
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
                 color = scheme.onSurface
             )
             HelpText(stringResource(section.summaryRes))

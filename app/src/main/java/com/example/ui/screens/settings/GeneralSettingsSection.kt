@@ -28,7 +28,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -37,6 +37,9 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.datastore.AppAccentTheme
 import com.example.data.datastore.AppThemeMode
+import com.example.ui.theme.LocalCustomTheme
+import com.example.ui.theme.LocalGlass
+import com.example.ui.theme.getAccentColors
 import com.example.ui.viewmodel.SettingsViewModel
 
 /** General & appearance: display mode, accent colour, haptics and notification disguise. */
@@ -104,13 +107,14 @@ internal fun GeneralSettingsSection(viewModel: SettingsViewModel) {
 @Composable
 private fun AccentSwatch(accent: AppAccentTheme, selected: Boolean, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
-    val color = Color(accent.hexColor)
-    val shape = RoundedCornerShape(8.dp)
+    val color = getAccentColors(accent, LocalCustomTheme.current.isDark).first
+    val glass = LocalGlass.current
+    val shape = RoundedCornerShape(10.dp)
     Row(
         modifier = Modifier
             .heightIn(min = 48.dp)
             .clip(shape)
-            .background(if (selected) color.copy(alpha = 0.18f) else scheme.surfaceVariant)
+            .background(if (selected) color.copy(alpha = 0.18f) else glass.well)
             .border(if (selected) 2.dp else 1.dp, if (selected) color else scheme.outline, shape)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp)
@@ -118,7 +122,13 @@ private fun AccentSwatch(accent: AppAccentTheme, selected: Boolean, onClick: () 
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Box(modifier = Modifier.size(16.dp).clip(CircleShape).background(color))
+        Box(
+            modifier = Modifier
+                .size(18.dp)
+                .clip(CircleShape)
+                .background(Brush.linearGradient(listOf(color, color.copy(alpha = 0.6f))))
+                .border(1.dp, glass.borderStrong, CircleShape)
+        )
         Text(
             text = stringResource(accentLabel(accent)),
             style = MaterialTheme.typography.labelLarge,

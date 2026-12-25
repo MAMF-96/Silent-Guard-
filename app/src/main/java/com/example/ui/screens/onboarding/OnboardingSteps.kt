@@ -4,11 +4,15 @@ import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
@@ -28,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -45,9 +50,12 @@ import com.example.permissions.PermissionManager
 import com.example.recording.RecordingState
 import com.example.security.AppSecurityManager
 import com.example.trigger.BackgroundTriggerSetup
+import com.example.ui.screens.onboarding.guide.GuideExpander
+import com.example.ui.screens.onboarding.guide.GuideTopic
 import com.example.ui.screens.errorTitle
 import com.example.ui.screens.findActivity
 import com.example.ui.screens.sequenceLabel
+import com.example.ui.theme.LocalGlass
 import com.example.ui.theme.semantic
 import com.example.ui.viewmodel.MainViewModel
 import com.example.ui.viewmodel.SettingsViewModel
@@ -93,6 +101,7 @@ internal fun PermissionsStep(viewModel: MainViewModel) {
         TextButton(onClick = { PermissionManager.openAppSettings(context) }) {
             Text(stringResource(R.string.onboarding_app_settings))
         }
+        GuideExpander(GuideTopic.CAPTURE)
     }
 }
 
@@ -213,6 +222,8 @@ internal fun TriggerStep(viewModel: MainViewModel, settingsViewModel: SettingsVi
         TextButton(onClick = { PermissionManager.openAppSettings(context) }) {
             Text(stringResource(R.string.onboarding_app_settings))
         }
+        // Shown only after Agree, so the guide's own settings shortcut can't bypass Decline.
+        if (protection.triggerEnabled) GuideExpander(GuideTopic.ACCESSIBILITY)
     }
 }
 
@@ -231,6 +242,7 @@ internal fun BatteryStep(viewModel: MainViewModel) {
         ) {
             Text(stringResource(R.string.onboarding_battery_allow))
         }
+        GuideExpander(GuideTopic.BATTERY)
     }
 }
 
@@ -324,7 +336,18 @@ private fun StatusLine(label: Int, done: Boolean) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
-        modifier = Modifier.semantics(mergeDescendants = true) { stateDescription = state }
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(LocalGlass.current.fill)
+            .border(
+                1.dp,
+                if (done) MaterialTheme.semantic.success.copy(alpha = 0.45f) else LocalGlass.current.border,
+                RoundedCornerShape(12.dp)
+            )
+            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .semantics(mergeDescendants = true) { stateDescription = state }
     ) {
         Icon(
             imageVector = if (done) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,

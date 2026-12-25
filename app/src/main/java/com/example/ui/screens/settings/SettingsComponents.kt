@@ -1,5 +1,6 @@
 package com.example.ui.screens.settings
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -16,11 +17,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -40,23 +43,24 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ui.components.CyberCard
+import com.example.ui.components.IconTile
+import com.example.ui.theme.LocalGlass
 
 /** Section title inside a detail page. Marked as a heading for TalkBack. */
 @Composable
 internal fun SettingsGroupHeader(icon: ImageVector, title: String) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
         modifier = Modifier
             .padding(top = 8.dp)
             .semantics { heading() }
     ) {
-        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+        IconTile(icon = icon, color = MaterialTheme.colorScheme.primary, size = 28.dp, iconSize = 16.dp, radius = 8.dp)
         Text(
             text = title,
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary,
-            fontWeight = FontWeight.Bold
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onBackground
         )
     }
 }
@@ -69,7 +73,7 @@ internal fun SettingsCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     CyberCard(modifier = modifier.fillMaxWidth(), borderColor = borderColor) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp), content = content)
     }
 }
 
@@ -114,7 +118,7 @@ internal fun SettingSwitchRow(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(12.dp))
             .toggleable(
                 value = checked,
                 enabled = enabled,
@@ -127,11 +131,12 @@ internal fun SettingSwitchRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         if (leadingIcon != null) {
-            Icon(
-                leadingIcon,
-                contentDescription = null,
-                tint = if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(22.dp)
+            IconTile(
+                icon = leadingIcon,
+                color = if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                size = 36.dp,
+                iconSize = 18.dp,
+                radius = 10.dp
             )
         }
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -146,7 +151,15 @@ internal fun SettingSwitchRow(
             }
         }
         // onCheckedChange = null: the row handles the toggle, the switch is decorative.
-        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+        Switch(
+            checked = checked,
+            onCheckedChange = null,
+            enabled = enabled,
+            colors = SwitchDefaults.colors(
+                checkedBorderColor = Color.Transparent,
+                uncheckedTrackColor = LocalGlass.current.well
+            )
+        )
     }
 }
 
@@ -161,13 +174,15 @@ internal fun ChoiceChip(
     testTag: String? = null
 ) {
     val scheme = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(8.dp)
+    val glass = LocalGlass.current
+    val shape = RoundedCornerShape(10.dp)
     Row(
         modifier = modifier
             .heightIn(min = 48.dp)
             .clip(shape)
-            .background(if (selected) scheme.primary else scheme.surfaceVariant)
-            .border(1.dp, if (selected) scheme.primary else scheme.outline, shape)
+            .background(if (selected) glass.wellSelected else glass.well)
+            .then(if (selected) Modifier.background(scheme.primary.copy(alpha = 0.14f)) else Modifier)
+            .border(if (selected) 1.5.dp else 1.dp, if (selected) scheme.primary else scheme.outline, shape)
             .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
             .padding(horizontal = 10.dp, vertical = 8.dp),
@@ -181,7 +196,7 @@ internal fun ChoiceChip(
             textAlign = TextAlign.Center,
             color = when {
                 !enabled -> scheme.onSurface.copy(alpha = 0.5f)
-                selected -> scheme.onPrimary
+                selected -> scheme.primary
                 else -> scheme.onSurface
             }
         )
@@ -202,7 +217,7 @@ internal fun RadioOptionRow(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(12.dp))
             .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
             .padding(vertical = 4.dp),
@@ -229,9 +244,9 @@ internal fun ReadOnlyNote(modifier: Modifier = Modifier) {
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .background(scheme.surfaceVariant)
-            .border(1.dp, scheme.outline, RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(12.dp))
+            .background(LocalGlass.current.well)
+            .border(1.dp, LocalGlass.current.borderStrong, RoundedCornerShape(12.dp))
             .padding(12.dp)
             .semantics(mergeDescendants = true) { }
             .testTag("settings_read_only_note"),
@@ -260,9 +275,9 @@ internal fun NoticeBox(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(12.dp))
             .background(accent.copy(alpha = 0.10f))
-            .border(1.dp, accent.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+            .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
             .padding(12.dp)
             .semantics(mergeDescendants = true) {
                 if (live) liveRegion = LiveRegionMode.Polite
@@ -288,10 +303,10 @@ internal fun StatusPill(text: String, accent: Color, modifier: Modifier = Modifi
         fontWeight = FontWeight.Bold,
         color = accent,
         modifier = modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(accent.copy(alpha = 0.12f))
-            .border(1.dp, accent.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
-            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(accent.copy(alpha = 0.14f))
+            .border(1.dp, accent.copy(alpha = 0.30f), RoundedCornerShape(8.dp))
+            .padding(horizontal = 10.dp, vertical = 4.dp)
     )
 }
 
@@ -308,13 +323,23 @@ internal fun SettingsActionButton(
     FilledTonalButton(
         onClick = onClick,
         enabled = enabled,
-        shape = RoundedCornerShape(8.dp),
+        shape = RoundedCornerShape(12.dp),
+        colors = ButtonDefaults.filledTonalButtonColors(
+            containerColor = LocalGlass.current.well,
+            contentColor = MaterialTheme.colorScheme.onSurface
+        ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         modifier = modifier
             .heightIn(min = 48.dp)
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
     ) {
         if (icon != null) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+                modifier = Modifier.size(18.dp)
+            )
             androidx.compose.foundation.layout.Spacer(Modifier.size(6.dp))
         }
         Text(text, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)

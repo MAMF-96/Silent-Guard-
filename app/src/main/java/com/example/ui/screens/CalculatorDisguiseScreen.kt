@@ -52,7 +52,6 @@ import com.example.R
 import com.example.data.datastore.UserSettings
 import com.example.security.AppSecurityManager
 import com.example.security.PinResult
-import com.example.ui.theme.CyanNeon
 import com.example.ui.theme.onColorFor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -404,7 +403,8 @@ private fun CalculatorButton(
 
     val textColor = when (type) {
         ActionType.OPERATOR, ActionType.EQUALS -> onColorFor(bgColor)
-        ActionType.FUNCTION -> CyanNeon
+        // Neutral stock-calculator grey: the disguise must not carry the app's accent colours.
+        ActionType.FUNCTION -> Color(0xFFE3E5E8)
         ActionType.DIGIT -> Color.White
     }
 

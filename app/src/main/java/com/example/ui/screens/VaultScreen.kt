@@ -17,8 +17,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -97,12 +99,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.storage.RecordingSegment
 import com.example.ui.components.CyberCard
+import com.example.ui.components.IconTile
 import com.example.ui.components.StorageIndicator
 import com.example.ui.components.TechBadge
 import com.example.ui.media.BuiltInMediaPlayerDialog
 import com.example.ui.media.MediaEditorDialog
 import com.example.ui.theme.LocalAppDimensions
 import com.example.ui.theme.LocalCustomTheme
+import com.example.ui.theme.monoFont
+import com.example.ui.theme.semantic
 import com.example.ui.viewmodel.VaultFilter
 import com.example.ui.viewmodel.VaultMessage
 import com.example.ui.viewmodel.VaultSort
@@ -204,15 +209,15 @@ fun VaultScreen(
         }
     }
 
+    // Transparent: the navigation scaffold draws the ambient glass backdrop.
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(theme.background)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(dims.paddingMedium),
+                .padding(horizontal = dims.paddingMedium + 4.dp, vertical = dims.paddingMedium),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             val allVisibleSelected = visibleRecordings.isNotEmpty() && selectedIds.size == visibleRecordings.size
@@ -231,8 +236,7 @@ fun VaultScreen(
                             stringResource(R.string.vault_heading)
                         },
                         color = if (isMultiSelectMode) theme.primary else theme.textPrimary,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.headlineSmall,
                         modifier = Modifier.semantics {
                             heading()
                             if (isMultiSelectMode) liveRegion = LiveRegionMode.Polite
@@ -245,7 +249,8 @@ fun VaultScreen(
                             pluralStringResource(R.plurals.vault_item_count, recordings.size, recordings.size)
                         },
                         color = theme.textSecondary,
-                        style = MaterialTheme.typography.bodySmall
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(top = 2.dp)
                     )
                 }
 
@@ -357,12 +362,14 @@ fun VaultScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.Videocam,
-                        contentDescription = null,
-                        tint = theme.textSecondary,
-                        modifier = Modifier.size(48.dp)
+                    IconTile(
+                        icon = Icons.Filled.Videocam,
+                        color = theme.primary,
+                        size = 80.dp,
+                        iconSize = 36.dp,
+                        radius = 24.dp
                     )
+                    Spacer(Modifier.height(8.dp))
                     Text(
                         text = stringResource(if (nothingStored) R.string.vault_empty_title else R.string.vault_filter_empty),
                         color = theme.textPrimary,
@@ -428,7 +435,7 @@ fun VaultScreen(
                 exit = fadeOut()
             ) {
                 CyberCard(
-                    borderColor = if (selectedIds.isNotEmpty()) theme.primary else theme.border,
+                    borderColor = if (selectedIds.isNotEmpty()) theme.primary else null,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("vault_batch_actions_bar")
@@ -590,7 +597,7 @@ private fun BatchButton(
             containerColor = if (destructive) scheme.error else scheme.primary,
             contentColor = if (destructive) scheme.onError else scheme.onPrimary
         ),
-        shape = RoundedCornerShape(8.dp),
+        shape = RoundedCornerShape(12.dp),
         contentPadding = PaddingValues(4.dp),
         modifier = modifier.heightIn(min = 56.dp)
     ) {
@@ -630,6 +637,11 @@ private fun RecordingItemCard(
     }
 
     val highlighted = isSelected || (isAudio && isPlayingAudio)
+    // Decorative type colour for the thumbnail tile (audio keeps its violet identity).
+    val typeTint = when {
+        isAudio -> MaterialTheme.semantic.audio
+        else -> theme.primary
+    }
 
     // In selection mode the whole row is one checkbox; otherwise it opens the item.
     val interaction = if (isMultiSelectMode) {
@@ -645,14 +657,14 @@ private fun RecordingItemCard(
     }
 
     CyberCard(
-        borderColor = if (highlighted) theme.primary else theme.border,
+        borderColor = if (highlighted) theme.primary else null,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(12.dp))
                     .then(interaction)
                     .testTag("recording_card_${recording.id}"),
                 verticalAlignment = Alignment.CenterVertically,
@@ -679,12 +691,13 @@ private fun RecordingItemCard(
                 Box(
                     modifier = Modifier
                         .size(68.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(12.dp))
                         .background(theme.surfaceElevated)
+                        .background(typeTint.copy(alpha = 0.14f))
                         .border(
                             1.dp,
-                            if (highlighted) theme.primary else theme.primary.copy(alpha = 0.3f),
-                            RoundedCornerShape(8.dp)
+                            if (highlighted) theme.primary else typeTint.copy(alpha = 0.3f),
+                            RoundedCornerShape(12.dp)
                         ),
                     contentAlignment = Alignment.Center
                 ) {
@@ -704,7 +717,7 @@ private fun RecordingItemCard(
                                 else -> Icons.Filled.PlayArrow
                             },
                             contentDescription = null,
-                            tint = theme.primary,
+                            tint = typeTint,
                             modifier = Modifier.size(28.dp)
                         )
                     }
@@ -725,8 +738,7 @@ private fun RecordingItemCard(
                             else -> stringResource(R.string.vault_type_video, recording.formattedDuration)
                         },
                         color = if (highlighted) theme.primary else theme.textPrimary,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
+                        style = MaterialTheme.typography.titleSmall
                     )
                     Text(
                         text = recording.formattedDate,
@@ -740,7 +752,8 @@ private fun RecordingItemCard(
                         Text(
                             text = recording.formattedSize,
                             color = theme.textSecondary,
-                            style = MaterialTheme.typography.bodySmall
+                            style = MaterialTheme.typography.bodySmall,
+                            fontFamily = monoFont
                         )
                         if (!isPhoto && !isAudio) {
                             Icon(

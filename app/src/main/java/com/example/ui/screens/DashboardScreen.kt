@@ -13,6 +13,7 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -35,14 +37,21 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BatteryStd
 import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MicOff
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -62,7 +71,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -95,8 +106,11 @@ import com.example.trigger.BackgroundTriggerSetup
 import com.example.trigger.HardwareSequenceType
 import com.example.trigger.ProtectionState
 import com.example.ui.components.CyberCard
+import com.example.ui.components.IconTile
 import com.example.ui.components.rememberReducedMotion
 import com.example.ui.screens.onboarding.OnboardingStep
+import com.example.ui.theme.LocalGlass
+import com.example.ui.theme.monoFont
 import com.example.ui.theme.semantic
 import com.example.ui.viewmodel.MainViewModel
 import kotlinx.coroutines.delay
@@ -180,23 +194,31 @@ fun DashboardScreen(
         if (viewModel.shouldAnnounce("audio:${file.name}")) snackbar.showSnackbar(audioSavedText)
     }
 
-    Box(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    // Transparent: the navigation scaffold draws the ambient glass backdrop behind every tab.
+    Box(modifier = modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .widthIn(max = 600.dp)
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 16.dp),
+                .padding(horizontal = 20.dp, vertical = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Text(
-                text = stringResource(R.string.app_name),
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.fillMaxWidth().semantics { heading() }
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                IconTile(icon = Icons.Filled.Shield, color = MaterialTheme.colorScheme.primary)
+                Text(
+                    text = stringResource(R.string.app_name),
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.weight(1f).semantics { heading() }
+                )
+            }
 
             // S9/decoy: never reveal or offer to change the protection setup in a decoy session.
             if (!isDecoyMode) {
@@ -344,16 +366,31 @@ fun DashboardScreen(
             DeviceSummary(batteryPct = batteryPct, vaultPercent = vaultPercent, micEnabled = settings.recordAudio)
 
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                val glass = LocalGlass.current
+                val navButtonColors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = glass.well,
+                    contentColor = MaterialTheme.colorScheme.onSurface
+                )
                 OutlinedButton(
                     onClick = onNavigateToCamera,
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("dashboard_camera_preview_button")
+                    shape = MaterialTheme.shapes.medium,
+                    colors = navButtonColors,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    modifier = Modifier.weight(1f).heightIn(min = 52.dp).testTag("dashboard_camera_preview_button")
                 ) {
+                    Icon(Icons.Filled.Videocam, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
                     Text(stringResource(R.string.dash_open_camera), textAlign = TextAlign.Center)
                 }
                 OutlinedButton(
                     onClick = onNavigateToVault,
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("dashboard_vault_button")
+                    shape = MaterialTheme.shapes.medium,
+                    colors = navButtonColors,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    modifier = Modifier.weight(1f).heightIn(min = 52.dp).testTag("dashboard_vault_button")
                 ) {
+                    Icon(Icons.Filled.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
                     Text(stringResource(R.string.dash_open_vault), textAlign = TextAlign.Center)
                 }
             }
@@ -449,13 +486,25 @@ private fun HoldToStopSurface(
 @Composable
 private fun RecordCircle(isRecording: Boolean, duration: String?, holdProgress: Float) {
     val accent = if (isRecording) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+    val glass = LocalGlass.current
     Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(8.dp)) {
+        // Outer halo ring: a soft accent wash around the glass core.
+        Box(
+            modifier = Modifier
+                .size(212.dp)
+                .clip(CircleShape)
+                .background(Brush.radialGradient(listOf(accent.copy(alpha = 0.18f), Color.Transparent)))
+                .border(1.dp, accent.copy(alpha = 0.18f), CircleShape)
+        )
         Column(
             modifier = Modifier
                 .size(184.dp)
                 .clip(CircleShape)
-                .background(accent.copy(alpha = 0.14f))
-                .border(3.dp, accent, CircleShape)
+                .background(glass.fillStrong)
+                .background(
+                    Brush.verticalGradient(listOf(accent.copy(alpha = 0.22f), accent.copy(alpha = 0.06f)))
+                )
+                .border(2.dp, accent, CircleShape)
                 .padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
@@ -464,8 +513,9 @@ private fun RecordCircle(isRecording: Boolean, duration: String?, holdProgress: 
                 imageVector = if (isRecording) Icons.Filled.Stop else Icons.Filled.FiberManualRecord,
                 contentDescription = null,
                 tint = accent,
-                modifier = Modifier.size(40.dp)
+                modifier = Modifier.size(44.dp)
             )
+            Spacer(Modifier.height(4.dp))
             Text(
                 text = stringResource(if (isRecording) R.string.dash_record_stop_short else R.string.dash_record_short),
                 style = MaterialTheme.typography.titleMedium,
@@ -476,6 +526,7 @@ private fun RecordCircle(isRecording: Boolean, duration: String?, holdProgress: 
                 Text(
                     text = duration,
                     style = MaterialTheme.typography.titleLarge,
+                    fontFamily = monoFont,
                     color = MaterialTheme.colorScheme.onBackground
                 )
             }
@@ -483,9 +534,11 @@ private fun RecordCircle(isRecording: Boolean, duration: String?, holdProgress: 
         if (holdProgress > 0f) {
             CircularProgressIndicator(
                 progress = { holdProgress },
-                modifier = Modifier.size(196.dp),
+                modifier = Modifier.size(200.dp),
                 color = MaterialTheme.colorScheme.error,
-                strokeWidth = 6.dp
+                trackColor = MaterialTheme.colorScheme.error.copy(alpha = 0.15f),
+                strokeWidth = 6.dp,
+                strokeCap = StrokeCap.Round
             )
         }
     }
@@ -501,9 +554,11 @@ private fun RecordingStatusChip(state: RecordingState.Active) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
         modifier = Modifier
-            .clip(MaterialTheme.shapes.small)
-            .background(MaterialTheme.colorScheme.error.copy(alpha = 0.14f))
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .clip(MaterialTheme.shapes.large)
+            .background(LocalGlass.current.fill)
+            .background(MaterialTheme.colorScheme.error.copy(alpha = 0.12f))
+            .border(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f), MaterialTheme.shapes.large)
+            .padding(horizontal = 20.dp, vertical = 12.dp)
     ) {
         Text(
             text = stringResource(R.string.dash_recording_since, startedAt),
@@ -531,18 +586,20 @@ private fun RecordingStatusChip(state: RecordingState.Active) {
 @Composable
 private fun CaptureRow(icon: ImageVector, title: String, subtitle: String, highlight: Boolean, isError: Boolean) {
     val accent = if (highlight) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+    val glass = LocalGlass.current
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 64.dp)
-            .clip(MaterialTheme.shapes.medium)
-            .background(MaterialTheme.colorScheme.surface)
-            .border(1.dp, if (highlight) accent else MaterialTheme.colorScheme.outline, MaterialTheme.shapes.medium)
+            .heightIn(min = 72.dp)
+            .clip(MaterialTheme.shapes.large)
+            .background(glass.fill)
+            .then(if (highlight) Modifier.background(accent.copy(alpha = 0.10f)) else Modifier)
+            .border(1.dp, if (highlight) accent else glass.border, MaterialTheme.shapes.large)
             .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
-        Icon(imageVector = icon, contentDescription = null, tint = accent)
+        IconTile(icon = icon, color = accent)
         Column(modifier = Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
             Text(
@@ -558,14 +615,14 @@ private fun CaptureRow(icon: ImageVector, title: String, subtitle: String, highl
 private fun SetupBanner(onContinue: () -> Unit) {
     CyberCard(modifier = Modifier.fillMaxWidth().testTag("setup_incomplete_banner")) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Icon(Icons.Filled.Info, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            IconTile(icon = Icons.Filled.Info, color = MaterialTheme.colorScheme.primary)
             Text(
                 text = stringResource(R.string.dash_setup_incomplete),
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f)
             )
-            Button(onClick = onContinue) { Text(stringResource(R.string.dash_setup_continue)) }
+            Button(onClick = onContinue, shape = MaterialTheme.shapes.medium) { Text(stringResource(R.string.dash_setup_continue)) }
         }
     }
 }
@@ -583,7 +640,7 @@ private fun FailureCard(title: String, detail: String, onRetry: () -> Unit, onDi
                 Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onRetry) { Text(stringResource(R.string.dash_retry)) }
+                Button(onClick = onRetry, shape = MaterialTheme.shapes.medium) { Text(stringResource(R.string.dash_retry)) }
                 TextButton(onClick = onDismiss) { Text(stringResource(R.string.dash_dismiss)) }
             }
         }
@@ -637,10 +694,11 @@ private fun ProtectionCard(state: ProtectionState, onFix: (Problem) -> Unit) {
                     liveRegion = LiveRegionMode.Polite
                 }
             ) {
-                Icon(
-                    imageVector = if (armed) Icons.Filled.CheckCircle else Icons.Filled.Warning,
-                    contentDescription = null,
-                    tint = accent
+                IconTile(
+                    icon = if (armed) Icons.Filled.VerifiedUser else Icons.Filled.Warning,
+                    color = accent,
+                    size = 36.dp,
+                    iconSize = 18.dp
                 )
                 Text(
                     text = stringResource(if (armed) R.string.dash_armed else R.string.dash_not_armed),
@@ -691,12 +749,25 @@ private fun DeviceSummary(batteryPct: Int, vaultPercent: Int, micEnabled: Boolea
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        val glass = LocalGlass.current
         listOf(
-            stringResource(R.string.dash_battery, batteryPct),
-            stringResource(R.string.dash_vault_used, vaultPercent),
-            stringResource(if (micEnabled) R.string.dash_mic_on else R.string.dash_mic_off)
-        ).forEach {
-            Text(it, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icons.Filled.BatteryStd to stringResource(R.string.dash_battery, batteryPct),
+            Icons.Filled.Storage to stringResource(R.string.dash_vault_used, vaultPercent),
+            (if (micEnabled) Icons.Filled.Mic else Icons.Filled.MicOff) to
+                stringResource(if (micEnabled) R.string.dash_mic_on else R.string.dash_mic_off)
+        ).forEach { (icon, label) ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier
+                    .clip(MaterialTheme.shapes.medium)
+                    .background(glass.well)
+                    .border(1.dp, glass.border, MaterialTheme.shapes.medium)
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
+            ) {
+                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 }

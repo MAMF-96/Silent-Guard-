@@ -33,7 +33,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontFamily
+import com.example.ui.theme.monoFont
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -145,7 +145,7 @@ fun EmergencyPhotoButton(
                         color = primaryColor,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Black,
-                        fontFamily = FontFamily.Monospace,
+                        fontFamily = monoFont,
                         maxLines = 1
                     )
                 }
@@ -156,7 +156,7 @@ fun EmergencyPhotoButton(
                         text = displaySubtitle,
                         color = if (isCapturing) primaryColor else theme.textSecondary,
                         style = MaterialTheme.typography.labelSmall,
-                        fontFamily = FontFamily.Monospace,
+                        fontFamily = monoFont,
                         maxLines = 1
                     )
                 }

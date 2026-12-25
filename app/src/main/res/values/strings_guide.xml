@@ -109,4 +109,8 @@
     <string name="guide_mock_no_harmful">No harmful apps found</string>
     <string name="guide_mock_protect_settings">Play Protect settings</string>
     <string name="guide_mock_scan_apps">Scan apps with Play Protect</string>
+    <string name="guide_show_steps">Show me how, with pictures</string>
+    <string name="guide_hide_steps">Hide the pictures</string>
+    <string name="settings_guide_open">Permission guide with pictures</string>
+    <string name="settings_guide_desc">Step-by-step pictures for every permission the app needs.</string>
 </resources>

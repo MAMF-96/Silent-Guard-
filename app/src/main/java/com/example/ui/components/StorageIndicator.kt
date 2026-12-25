@@ -8,12 +8,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -21,6 +22,8 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.storage.StorageStatus
 import com.example.ui.theme.LocalCustomTheme
+import com.example.ui.theme.LocalGlass
+import com.example.ui.theme.monoFont
 import com.example.ui.theme.semantic
 
 @Composable
@@ -70,6 +73,7 @@ fun StorageIndicator(
                 text = stringResource(R.string.comp_percent, percent),
                 color = barColor,
                 style = MaterialTheme.typography.labelSmall,
+                fontFamily = monoFont,
                 fontWeight = FontWeight.Bold
             )
         }
@@ -79,15 +83,15 @@ fun StorageIndicator(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(6.dp)
-                .clip(RoundedCornerShape(3.dp))
-                .background(theme.surfaceElevated)
+                .clip(CircleShape)
+                .background(LocalGlass.current.well)
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth(storageStatus.usedPercentageOfQuota)
                     .height(6.dp)
-                    .clip(RoundedCornerShape(3.dp))
-                    .background(barColor)
+                    .clip(CircleShape)
+                    .background(Brush.horizontalGradient(listOf(barColor.copy(alpha = 0.7f), barColor)))
             )
         }
 

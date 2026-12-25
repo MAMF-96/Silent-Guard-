@@ -45,6 +45,7 @@ import com.example.R
 import com.example.security.AppSecurityManager
 import com.example.security.VerifiedPin
 import com.example.ui.theme.LocalCustomTheme
+import com.example.ui.theme.LocalGlass
 import com.example.ui.theme.semantic
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -132,9 +133,9 @@ fun RealPinConfirmDialog(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(24.dp))
                 .background(theme.surfaceElevated)
-                .border(1.dp, theme.border, RoundedCornerShape(16.dp))
+                .border(1.dp, LocalGlass.current.borderStrong, RoundedCornerShape(24.dp))
                 .verticalScroll(rememberScrollState())
                 .padding(20.dp)
         ) {

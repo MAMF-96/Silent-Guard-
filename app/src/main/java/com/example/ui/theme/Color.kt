@@ -3,34 +3,40 @@ package com.example.ui.theme
 import androidx.compose.ui.graphics.Color
 
 // This file is the only place for palette hex values. Theme.kt maps them to semantic tokens.
+// Palette follows the CamHub design language: night slate, glass panels, cyan / violet / mint / amber / coral.
 
-// Obsidian & Cyber Palette (dark)
-val ObsidianBg = Color(0xFF0A0E17)
-val ObsidianSurface = Color(0xFF111827)
-val ObsidianSurfaceElevated = Color(0xFF1E293B)
-val ObsidianBorder = Color(0xFF64748B) // >= 3:1 against all dark surfaces
+// Night & glass (dark)
+val ObsidianBg = Color(0xFF070B14) // Night
+val ObsidianSurface = Color(0xFF0E1422) // Panel
+val ObsidianSurfaceElevated = Color(0xFF1A2236) // PanelRaised
+val ObsidianSurfaceHigh = Color(0xFF141B2B)
+val ObsidianSurfaceLow = Color(0xFF0B111D)
+val ObsidianSurfaceBright = Color(0xFF222B40)
+val ObsidianBorder = Color(0xFF65728E) // control outlines, >= 3:1 against all dark surfaces
 
 // Light surfaces
+// Kept at the contrast-checked values: amber/muted text and control outlines need >= 4.5:1 / 3:1 on these.
 val LightBg = Color(0xFFF8FAFC)
 val LightSurface = Color(0xFFFFFFFF)
 val LightSurfaceElevated = Color(0xFFF1F5F9)
-val LightBorder = Color(0xFF7C8BA1) // >= 3:1 against all light surfaces
+val LightSurfaceLow = Color(0xFFF8FAFC)
+val LightBorder = Color(0xFF7C8BA1) // control outlines, >= 3:1 against all light surfaces
 
 // Accents (dark mode)
-val CyanNeon = Color(0xFF00E5FF)
+val CyanNeon = Color(0xFF4FD8EB)
 val CyanAccent = Color(0xFF06B6D4)
-val CyanGlow = Color(0x3300E5FF)
-val EmeraldNeon = Color(0xFF10B981)
-val AmberNeon = Color(0xFFF59E0B)
-val VioletNeon = Color(0xFFC084FC)
-val CrimsonNeon = Color(0xFFFF5A72)
-val SlateNeon = Color(0xFF94A3B8)
+val CyanGlow = Color(0x334FD8EB)
+val EmeraldNeon = Color(0xFF5BE3A8) // Mint
+val AmberNeon = Color(0xFFFFB74D)
+val VioletNeon = Color(0xFF8B7CF6)
+val CrimsonNeon = Color(0xFFFF6B6B) // Coral
+val SlateNeon = Color(0xFF9AA6C2)
 
 // Accents (light mode), all >= 4.5:1 on light surfaces
-val CyanDeep = Color(0xFF0E7490)
+val CyanDeep = Color(0xFF006A7A)
 val EmeraldDeep = Color(0xFF047857)
 val AmberDeep = Color(0xFFB45309)
-val VioletDeep = Color(0xFF7C3AED)
+val VioletDeep = Color(0xFF5B4CC4)
 val CrimsonDeep = Color(0xFFB91C1C)
 val SlateDeep = Color(0xFF475569)
 
@@ -49,17 +55,27 @@ val AudioVioletDeep = Color(0xFF6B21A8)
 val AudioVioletNight = Color(0xFF1E1035)
 
 // Text (dark)
-val TextPrimary = Color(0xFFF8FAFC)
-val TextSecondary = Color(0xFF94A3B8)
-val TextMuted = Color(0xFF8394AB)
+val TextPrimary = Color(0xFFE8ECF6) // Ink
+val TextSecondary = Color(0xFF9AA6C2) // InkMuted
+val TextMuted = Color(0xFF8A96B2)
 
 // Text (light)
-val TextPrimaryLight = Color(0xFF0F172A)
+val TextPrimaryLight = Color(0xFF0F172B)
 val TextSecondaryLight = Color(0xFF475569)
-val TextMutedLight = Color(0xFF5B6B82)
+val TextMutedLight = Color(0xFF526078)
 
-// HUD gradients and glass
-val HudGlassBg = Color(0xCC111827)
-val HudGlassBgLight = Color(0xE6FFFFFF)
-val HudBorderNeon = Color(0x6600E5FF)
+// Glass panels (translucent slate over the ambient backdrop)
+val HudGlassBg = Color(0xAD0E1422)
+val HudGlassBgStrong = Color(0xE00E1422)
+val HudGlassBgLight = Color(0xB8FFFFFF)
+val HudGlassBgLightStrong = Color(0xE6FFFFFF)
+val HudBorderNeon = Color(0x664FD8EB)
 val HudBorderAlert = Color(0x66FF1744)
+
+// Ambient backdrop gradient stops
+val AmbientDark1 = Color(0xFF0A0F1C)
+val AmbientDark2 = Color(0xFF070B14)
+val AmbientDark3 = Color(0xFF0E0C1F)
+val AmbientLight1 = Color(0xFFE6F3FF)
+val AmbientLight2 = Color(0xFFF1F5F9)
+val AmbientLight3 = Color(0xFFEFF0FB)

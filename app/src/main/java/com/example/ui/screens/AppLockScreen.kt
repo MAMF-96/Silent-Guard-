@@ -50,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
@@ -63,23 +64,23 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
+import com.example.ui.theme.monoFont
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.datastore.UserSettings
 import com.example.security.AppSecurityManager
 import com.example.security.PinResult
 import com.example.ui.components.PinStatusMessage
 import com.example.ui.components.formatLockoutRemaining
+import com.example.ui.components.ambientBackground
 import com.example.ui.components.rememberReducedMotion
 import com.example.ui.theme.LocalCustomTheme
 import com.example.ui.theme.semantic
-import com.example.ui.theme.trackedSpacing
+import com.example.ui.theme.LocalGlass
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -230,10 +231,11 @@ fun AppLockScreen(
         }
     }
 
+    val glass = LocalGlass.current
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .background(theme.background)
+            .ambientBackground()
     ) {
         val viewportHeight = maxHeight
         Column(
@@ -259,10 +261,14 @@ fun AppLockScreen(
 
                 Box(
                     modifier = Modifier
-                        .size(68.dp)
-                        .clip(CircleShape)
-                        .background(theme.primary.copy(alpha = 0.15f))
-                        .border(1.5.dp, theme.primary, CircleShape),
+                        .size(72.dp)
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(
+                            Brush.linearGradient(
+                                listOf(theme.primary.copy(alpha = 0.26f), theme.primary.copy(alpha = 0.08f))
+                            )
+                        )
+                        .border(1.dp, theme.primary.copy(alpha = 0.5f), RoundedCornerShape(22.dp)),
                     contentAlignment = Alignment.Center
                 ) {
                     if (customLockBitmap != null) {
@@ -270,8 +276,8 @@ fun AppLockScreen(
                             bitmap = customLockBitmap.asImageBitmap(),
                             contentDescription = null,
                             modifier = Modifier
-                                .size(54.dp)
-                                .clip(CircleShape)
+                                .size(56.dp)
+                                .clip(RoundedCornerShape(16.dp))
                         )
                     } else {
                         Icon(
@@ -288,17 +294,15 @@ fun AppLockScreen(
                 Text(
                     text = if (maskMode) userSettings.customMaskName.uppercase() else stringResource(R.string.lock_brand),
                     color = theme.textPrimary,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontFamily = FontFamily.Monospace,
-                    letterSpacing = trackedSpacing(2.sp),
+                    style = MaterialTheme.typography.headlineSmall,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.semantics { heading() }
                 )
 
                 Text(
                     text = stringResource(if (maskMode) R.string.lock_subtitle_masked else R.string.lock_subtitle),
-                    color = theme.textMuted,
-                    style = MaterialTheme.typography.bodySmall,
+                    color = theme.textSecondary,
+                    style = MaterialTheme.typography.bodyMedium,
                     textAlign = TextAlign.Center
                 )
 
@@ -322,13 +326,13 @@ fun AppLockScreen(
                             val isFilled = index < enteredPin.length
                             Box(
                                 modifier = Modifier
-                                    .size(16.dp)
+                                    .size(14.dp)
                                     .clip(CircleShape)
                                     .background(
                                         when {
                                             errorMessage != null -> dangerColor
                                             isFilled -> theme.primary
-                                            else -> theme.surfaceElevated
+                                            else -> glass.well
                                         }
                                     )
                                     .border(
@@ -390,7 +394,7 @@ fun AppLockScreen(
                                             modifier = Modifier
                                                 .size(68.dp)
                                                 .clip(CircleShape)
-                                                .background(if (bioActive) theme.surfaceElevated else Color.Transparent)
+                                                .background(if (bioActive) theme.primary.copy(alpha = 0.14f) else Color.Transparent)
                                                 // Not clickable when hidden, so it is not an unlabeled focus stop.
                                                 .then(
                                                     if (bioActive && activity != null) {
@@ -421,8 +425,8 @@ fun AppLockScreen(
                                             modifier = Modifier
                                                 .size(68.dp)
                                                 .clip(CircleShape)
-                                                .background(theme.surfaceElevated)
-                                                .border(1.dp, theme.border, CircleShape)
+                                                .background(glass.fill)
+                                                .border(1.dp, glass.borderStrong, CircleShape)
                                                 .clickable(role = Role.Button) { onBackspace() }
                                                 .testTag("pin_backspace_button"),
                                             contentAlignment = Alignment.Center
@@ -440,8 +444,8 @@ fun AppLockScreen(
                                             modifier = Modifier
                                                 .size(68.dp)
                                                 .clip(CircleShape)
-                                                .background(theme.surfaceElevated)
-                                                .border(1.dp, theme.border, CircleShape)
+                                                .background(glass.fill)
+                                                .border(1.dp, glass.borderStrong, CircleShape)
                                                 .clickable(role = Role.Button) { onDigitPress(key) }
                                                 .testTag("pin_key_$key"),
                                             contentAlignment = Alignment.Center
@@ -450,7 +454,7 @@ fun AppLockScreen(
                                                 text = key,
                                                 color = theme.textPrimary,
                                                 style = MaterialTheme.typography.headlineSmall,
-                                                fontFamily = FontFamily.Monospace
+                                                fontFamily = monoFont
                                             )
                                         }
                                     }
@@ -467,9 +471,9 @@ fun AppLockScreen(
                         .padding(top = 4.dp)
                         .widthIn(min = 244.dp)
                         .heightIn(min = 52.dp)
-                        .clip(RoundedCornerShape(26.dp))
-                        .background(if (submitReady) theme.primary else theme.surfaceElevated)
-                        .border(1.dp, if (submitReady) theme.primary else theme.border, RoundedCornerShape(26.dp))
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(if (submitReady) theme.primary else glass.well)
+                        .border(1.dp, if (submitReady) theme.primary else theme.border, RoundedCornerShape(16.dp))
                         .clickable(enabled = !isLockedOut && !isVerifying, role = Role.Button) { submitPin() }
                         .padding(horizontal = 24.dp, vertical = 8.dp)
                         .testTag("pin_submit_button"),

@@ -2,7 +2,9 @@ package com.example.ui.navigation
 
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -10,6 +12,10 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -29,6 +35,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -36,21 +43,28 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.security.AppSecurityManager
+import com.example.ui.components.HairlineDivider
+import com.example.ui.components.ambientBackground
 import com.example.ui.screens.CameraScreen
 import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.VaultScreen
 import com.example.ui.screens.onboarding.OnboardingScreen
+import com.example.ui.theme.LocalGlass
 import com.example.ui.viewmodel.CameraViewModel
 import com.example.ui.viewmodel.MainViewModel
 import com.example.ui.viewmodel.SettingsViewModel
 import com.example.ui.viewmodel.VaultViewModel
 
-enum class ScreenDestination(@StringRes val labelRes: Int, val icon: ImageVector) {
-    DASHBOARD(R.string.dash_nav_home, Icons.Filled.Home),
-    CAMERA(R.string.dash_nav_camera, Icons.Filled.Videocam),
-    VAULT(R.string.dash_nav_vault, Icons.Filled.Lock),
-    SETTINGS(R.string.dash_nav_settings, Icons.Filled.Settings)
+enum class ScreenDestination(
+    @StringRes val labelRes: Int,
+    val icon: ImageVector,
+    val unselectedIcon: ImageVector = icon
+) {
+    DASHBOARD(R.string.dash_nav_home, Icons.Filled.Home, Icons.Outlined.Home),
+    CAMERA(R.string.dash_nav_camera, Icons.Filled.Videocam, Icons.Outlined.Videocam),
+    VAULT(R.string.dash_nav_vault, Icons.Filled.Lock, Icons.Outlined.Lock),
+    SETTINGS(R.string.dash_nav_settings, Icons.Filled.Settings, Icons.Outlined.Settings)
 }
 
 @Composable
@@ -97,48 +111,59 @@ fun AppNavigation(
     }
 
     Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
+        modifier = modifier.fillMaxSize().ambientBackground(),
+        containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onBackground,
         bottomBar = {
-            NavigationBar(
-                containerColor = MaterialTheme.colorScheme.surface,
-                tonalElevation = 0.dp
-            ) {
-                ScreenDestination.entries.forEach { screen ->
-                    val isSelected = currentScreen == screen
-                    var isFocused by remember { mutableStateOf(false) }
-                    NavigationBarItem(
-                        selected = isSelected,
-                        onClick = {
-                            if (screen != ScreenDestination.VAULT && currentScreen == ScreenDestination.VAULT) {
-                                AppSecurityManager.setVaultSessionUnlocked(false)
-                            }
-                            mainViewModel.selectScreen(screen)
-                        },
-                        // Decorative: the label below already names the item.
-                        icon = { Icon(imageVector = screen.icon, contentDescription = null) },
-                        label = {
-                            Text(
-                                text = stringResource(screen.labelRes),
-                                style = MaterialTheme.typography.labelMedium
-                            )
-                        },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = MaterialTheme.colorScheme.onPrimary,
-                            selectedTextColor = MaterialTheme.colorScheme.primary,
-                            indicatorColor = MaterialTheme.colorScheme.primary,
-                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
-                        ),
-                        modifier = Modifier
-                            .onFocusChanged { isFocused = it.hasFocus }
-                            .border(
-                                width = 2.dp,
-                                color = if (isFocused) MaterialTheme.colorScheme.onSurface else Color.Transparent,
-                                shape = MaterialTheme.shapes.small
-                            )
-                            .testTag("nav_item_${screen.name.lowercase()}")
-                    )
+            val glass = LocalGlass.current
+            Column(modifier = Modifier.background(glass.fillStrong)) {
+                HairlineDivider()
+                NavigationBar(
+                    containerColor = Color.Transparent,
+                    tonalElevation = 0.dp
+                ) {
+                    ScreenDestination.entries.forEach { screen ->
+                        val isSelected = currentScreen == screen
+                        var isFocused by remember { mutableStateOf(false) }
+                        NavigationBarItem(
+                            selected = isSelected,
+                            onClick = {
+                                if (screen != ScreenDestination.VAULT && currentScreen == ScreenDestination.VAULT) {
+                                    AppSecurityManager.setVaultSessionUnlocked(false)
+                                }
+                                mainViewModel.selectScreen(screen)
+                            },
+                            // Decorative: the label below already names the item.
+                            icon = {
+                                Icon(
+                                    imageVector = if (isSelected) screen.icon else screen.unselectedIcon,
+                                    contentDescription = null
+                                )
+                            },
+                            label = {
+                                Text(
+                                    text = stringResource(screen.labelRes),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
+                                )
+                            },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = MaterialTheme.colorScheme.primary,
+                                selectedTextColor = MaterialTheme.colorScheme.primary,
+                                indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
+                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                            ),
+                            modifier = Modifier
+                                .onFocusChanged { isFocused = it.hasFocus }
+                                .border(
+                                    width = 2.dp,
+                                    color = if (isFocused) MaterialTheme.colorScheme.onSurface else Color.Transparent,
+                                    shape = MaterialTheme.shapes.medium
+                                )
+                                .testTag("nav_item_${screen.name.lowercase()}")
+                        )
+                    }
                 }
             }
         }

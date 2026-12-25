@@ -7,19 +7,20 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
@@ -29,13 +30,18 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.ui.components.ambientBackground
 import com.example.ui.components.rememberReducedMotion
+import com.example.ui.theme.LocalGlass
+import com.example.ui.theme.monoFont
 import com.example.ui.viewmodel.MainViewModel
 import com.example.ui.viewmodel.SettingsViewModel
 
@@ -69,7 +75,7 @@ fun OnboardingScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .ambientBackground()
             .safeDrawingPadding()
             .imePadding()
             .testTag("onboarding_screen")
@@ -79,7 +85,7 @@ fun OnboardingScreen(
                 .align(Alignment.TopCenter)
                 .widthIn(max = 600.dp)
                 .fillMaxSize()
-                .padding(16.dp),
+                .padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
@@ -90,6 +96,7 @@ fun OnboardingScreen(
                 Text(
                     text = stringResource(R.string.onboarding_progress, step + 1, OnboardingStep.COUNT),
                     style = MaterialTheme.typography.labelLarge,
+                    fontFamily = monoFont,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 TextButton(onClick = mainViewModel::dismissOnboarding) {
@@ -98,7 +105,9 @@ fun OnboardingScreen(
             }
             LinearProgressIndicator(
                 progress = { (step + 1f) / OnboardingStep.COUNT },
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
+                trackColor = LocalGlass.current.well,
+                strokeCap = StrokeCap.Round
             )
 
             AnimatedContent(
@@ -142,6 +151,7 @@ fun OnboardingScreen(
                 }
                 Button(
                     onClick = ::next,
+                    shape = MaterialTheme.shapes.medium,
                     modifier = Modifier.heightIn(min = 48.dp).testTag("onboarding_next")
                 ) {
                     Text(stringResource(if (isLast) R.string.onboarding_finish else R.string.onboarding_next))

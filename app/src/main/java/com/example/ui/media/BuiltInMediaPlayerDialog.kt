@@ -93,7 +93,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontFamily
+import com.example.ui.theme.monoFont
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -111,6 +111,8 @@ import com.example.ui.components.CyberCard
 import com.example.ui.components.TechBadge
 import com.example.ui.theme.LocalAppDimensions
 import com.example.ui.theme.LocalCustomTheme
+import com.example.ui.theme.LocalGlass
+import com.example.ui.components.ambientBackground
 import com.example.ui.theme.semantic
 import java.io.File
 import java.util.Locale
@@ -249,7 +251,7 @@ fun BuiltInMediaPlayerDialog(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(theme.background)
+                .ambientBackground()
                 .testTag("builtin_media_player_dialog")
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
@@ -257,8 +259,8 @@ fun BuiltInMediaPlayerDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(theme.surface)
-                        .border(0.5.dp, theme.border)
+                        .background(LocalGlass.current.fillStrong)
+                        .border(1.dp, LocalGlass.current.divider)
                         .padding(horizontal = dims.paddingMedium, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -349,8 +351,8 @@ fun BuiltInMediaPlayerDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(theme.surface)
-                        .border(0.5.dp, theme.border)
+                        .background(LocalGlass.current.fillStrong)
+                        .border(1.dp, LocalGlass.current.divider)
                         .padding(horizontal = dims.paddingMedium, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -761,7 +763,7 @@ private fun BuiltInVideoPlayer(recording: RecordingSegment, storageRepository: S
                         .padding(8.dp)
                 ) {
                     CyberCard(
-                        borderColor = theme.border,
+                        borderColor = null,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column {
@@ -800,7 +802,7 @@ private fun BuiltInVideoPlayer(recording: RecordingSegment, storageRepository: S
                                     text = "${formatPlaybackTime(currentPositionMs.toLong())} / ${formatPlaybackTime(durationMs.toLong())}",
                                     color = theme.textPrimary,
                                     style = MaterialTheme.typography.labelLarge,
-                                    fontFamily = FontFamily.Monospace,
+                                    fontFamily = monoFont,
                                     modifier = Modifier.weight(1f)
                                 )
 
@@ -902,7 +904,6 @@ private fun BuiltInAudioPlayer(recording: RecordingSegment, storageRepository: S
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(theme.background)
             .verticalScroll(rememberScrollState())
             .padding(dims.paddingLarge),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -946,7 +947,7 @@ private fun BuiltInAudioPlayer(recording: RecordingSegment, storageRepository: S
             text = "${formatPlaybackTime(currentPositionMs.toLong())} / ${formatPlaybackTime(durationMs.toLong())}",
             color = theme.textPrimary,
             style = MaterialTheme.typography.headlineSmall,
-            fontFamily = FontFamily.Monospace,
+            fontFamily = monoFont,
             fontWeight = FontWeight.Black
         )
 

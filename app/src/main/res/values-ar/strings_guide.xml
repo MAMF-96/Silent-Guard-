@@ -108,4 +108,8 @@
     <string name="guide_mock_no_harmful">لم يتم العثور على تطبيقات ضارة</string>
     <string name="guide_mock_protect_settings">إعدادات Play Protect</string>
     <string name="guide_mock_scan_apps">فحص التطبيقات باستخدام Play Protect</string>
+    <string name="guide_show_steps">اعرض الخطوات بالصور</string>
+    <string name="guide_hide_steps">إخفاء الصور</string>
+    <string name="settings_guide_open">دليل الأذونات بالصور</string>
+    <string name="settings_guide_desc">صور خطوة بخطوة لكل إذن يحتاجه التطبيق.</string>
 </resources>
