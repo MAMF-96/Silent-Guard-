@@ -106,7 +106,7 @@ jobs:
         run: $GRADLE_CMD :app:testDebugUnitTest --stacktrace || (sleep 60 && $GRADLE_CMD :app:testDebugUnitTest --stacktrace)
 
       - name: Assemble debug APK
-        run: $GRADLE_CMD :app:assembleDebug --stacktrace
+        run: $GRADLE_CMD :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
 
       # Upload steps run even when earlier steps fail, so reports are available.
       - name: Upload unit test reports
@@ -139,6 +139,13 @@ jobs:
         with:
           name: app-debug-apk
           path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: ignore
+
+      - name: Upload screenshot test APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-debug-androidtest-apk
+          path: app/build/outputs/apk/androidTest/debug/*.apk
           if-no-files-found: ignore
 
   trigger-e2e:
@@ -184,3 +191,75 @@ jobs:
           name: trigger-e2e-logs-api${{ matrix.api }}
           path: e2e-out/
           if-no-files-found: ignore
+
+  screenshots:
+    name: App screenshots (Android API 34)
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Download APKs
+        uses: actions/download-artifact@v4
+        with:
+          pattern: app-debug*-apk
+          path: apk
+          merge-multiple: true
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Take screenshots on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back emulated -camera-front emulated
+          script: bash scripts/take_screenshots.sh apk
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-screenshots
+          path: screenshots-out/
+          if-no-files-found: ignore
+
+  release:
+    name: Publish APK release
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [build, trigger-e2e]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download debug APK
+        uses: actions/download-artifact@v4
+        with:
+          name: app-debug-apk
+          path: apk
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
+        run: |
+          VERSION="1.0.${{ github.run_number }}"
+          cp apk/app-debug.apk "SilentGuard-${VERSION}.apk"
+          {
+            echo "Build ${VERSION} from ${GITHUB_SHA::7}."
+            echo
+            echo "${COMMIT_MSG}" | grep -v '^Claude-Session:'
+            echo
+            echo "Install over the previous version; no uninstall needed (same signing key)."
+          } > notes.md
+          gh release create "v${VERSION}" "SilentGuard-${VERSION}.apk" \
+            --target "${GITHUB_SHA}" --title "Silent Guard ${VERSION}" --notes-file notes.md --latest
