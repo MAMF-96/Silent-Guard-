@@ -35,6 +35,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.example.R
 import com.example.trigger.BackgroundTriggerSetup
 import com.example.trigger.HardwareKeyStep
+import com.example.trigger.HardwareTriggerController
 import com.example.trigger.ProtectionStatus
 import com.example.ui.viewmodel.SettingsViewModel
 
