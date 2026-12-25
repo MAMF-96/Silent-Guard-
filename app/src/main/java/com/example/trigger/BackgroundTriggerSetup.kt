@@ -37,6 +37,19 @@ object BackgroundTriggerSetup {
         }
     }
 
+    /**
+     * Opens the on/off page of the volume-key service itself where the system supports it,
+     * otherwise the Accessibility list.
+     */
+    fun openTriggerServiceToggle(context: Context) {
+        val component = ComponentName(context.packageName, VolumeKeyAccessibilityService::class.java.name)
+        val details = Intent(ACTION_ACCESSIBILITY_DETAILS_SETTINGS)
+            .putExtra(Intent.EXTRA_COMPONENT_NAME, component.flattenToString())
+        if (!startSettingsActivity(context, details)) openAccessibilitySettings(context)
+    }
+
+    private const val ACTION_ACCESSIBILITY_DETAILS_SETTINGS = "android.settings.ACCESSIBILITY_DETAILS_SETTINGS"
+
     fun openAccessibilitySettings(context: Context) {
         val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
         startSettingsActivity(context, intent)

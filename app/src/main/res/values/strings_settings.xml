@@ -315,4 +315,10 @@
     <string name="settings_icon_style_branded_note">The Silent Guard profiles keep their own icon in every style.</string>
     <string name="settings_msg_icon_style_applied">Icon style: %1$s. The new icon appears when you leave the app.</string>
     <string name="settings_msg_icon_style_failed">Could not change the icon style. Please try again.</string>
+    <string name="settings_banking_header">Banking apps</string>
+    <string name="settings_banking_desc">Some banking apps refuse to open while the volume-key service is on. Turn it off before banking and back on afterwards. The volume-key trigger does not work while it is off.</string>
+    <string name="settings_banking_off">Turn off volume-key service</string>
+    <string name="settings_banking_on">Turn volume-key service back on</string>
+    <string name="settings_banking_tile_tip">Faster: add the “Volume shortcuts” tile to Quick Settings (swipe down twice, tap ✎, drag the tile in). One tap turns it off; tap again to turn it back on.</string>
+    <string name="settings_banking_off_done">Volume-key service is off. Banking apps should open now.</string>
 </resources>

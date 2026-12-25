@@ -26,6 +26,9 @@
     <!-- Settings lets the user pick an installed app's icon and label for the launcher disguise -->
     <queries>
         <intent>
+            <action android:name="android.settings.ACCESSIBILITY_DETAILS_SETTINGS" />
+        </intent>
+        <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
@@ -1340,6 +1343,18 @@
             </intent-filter>
         </service>
 
+
+        <!-- Quick Settings switch for the volume-key service (e.g. off while banking) -->
+        <service
+            android:name=".service.TriggerPauseTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_volume"
+            android:label="@string/tile_pause_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
 
         <!-- Receiver to arm Hardware Trigger on device boot if configured -->
         <receiver

@@ -319,4 +319,10 @@
     <string name="settings_icon_style_branded_note">تحتفظ ملفات Silent Guard بأيقونتها الخاصة في كل الأنماط.</string>
     <string name="settings_msg_icon_style_applied">نمط الأيقونات: %1$s. تظهر الأيقونة الجديدة عند الخروج من التطبيق.</string>
     <string name="settings_msg_icon_style_failed">تعذّر تغيير نمط الأيقونات. حاول مرة أخرى.</string>
+    <string name="settings_banking_header">تطبيقات البنوك</string>
+    <string name="settings_banking_desc">بعض تطبيقات البنوك ترفض الفتح وخدمة أزرار الصوت مفعّلة. أوقفها قبل استخدام البنك وشغّلها بعد ذلك. لا يعمل مشغّل أزرار الصوت أثناء إيقافها.</string>
+    <string name="settings_banking_off">إيقاف خدمة أزرار الصوت</string>
+    <string name="settings_banking_on">إعادة تشغيل خدمة أزرار الصوت</string>
+    <string name="settings_banking_tile_tip">أسرع: أضف مربع «اختصارات الصوت» إلى الإعدادات السريعة (اسحب لأسفل مرتين، اضغط ✎، واسحب المربع). ضغطة واحدة توقفها، واضغط مرة أخرى لإعادة تشغيلها.</string>
+    <string name="settings_banking_off_done">تم إيقاف خدمة أزرار الصوت. يجب أن تفتح تطبيقات البنوك الآن.</string>
 </resources>

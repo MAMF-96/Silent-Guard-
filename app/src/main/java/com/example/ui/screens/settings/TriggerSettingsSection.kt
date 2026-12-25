@@ -32,6 +32,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.compose.material.icons.filled.AccountBalance
+import androidx.compose.material.icons.filled.PowerSettingsNew
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import com.example.R
 import com.example.trigger.BackgroundTriggerSetup
 import com.example.trigger.HardwareKeyStep
@@ -99,6 +103,14 @@ internal fun TriggerSettingsSection(viewModel: SettingsViewModel) {
             AccessibilityInstructionsCard(
                 onOpenAgain = { BackgroundTriggerSetup.openAccessibilitySettings(context) },
                 onDismiss = { showInstructions = false }
+            )
+        }
+
+        if (settings.hardwareTriggerServiceEnabled) {
+            BankingAppsCard(
+                serviceOn = protection.accessibilityEnabled,
+                readOnly = readOnly,
+                onRefresh = { ProtectionStatus.refresh(context) }
             )
         }
 
@@ -246,3 +258,52 @@ private fun TestTriggerCard(onSimulate: (HardwareKeyStep) -> Unit, videoSequence
         )
     }
 }
+
+/** Turn the volume-key accessibility service off before banking apps, and back on after. */
+@Composable
+private fun BankingAppsCard(serviceOn: Boolean, readOnly: Boolean, onRefresh: () -> Unit) {
+    val context = LocalContext.current
+    var justTurnedOff by rememberSaveable { mutableStateOf(false) }
+    SettingsGroupHeader(Icons.Filled.AccountBalance, stringResource(R.string.settings_banking_header))
+    SettingsCard(modifier = Modifier.testTag("banking_apps_card")) {
+        HelpText(stringResource(R.string.settings_banking_desc))
+        if (serviceOn) {
+            SettingsActionButton(
+                text = stringResource(R.string.settings_banking_off),
+                icon = Icons.Filled.PowerSettingsNew,
+                onClick = {
+                    if (com.example.service.VolumeKeyAccessibilityService.pause()) {
+                        justTurnedOff = true
+                        onRefresh()
+                    } else {
+                        BackgroundTriggerSetup.openTriggerServiceToggle(context)
+                    }
+                },
+                enabled = !readOnly,
+                modifier = Modifier.fillMaxWidth(),
+                testTag = "banking_turn_off_button"
+            )
+        } else {
+            if (justTurnedOff) {
+                Text(
+                    text = stringResource(R.string.settings_banking_off_done),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                )
+            }
+            SettingsActionButton(
+                text = stringResource(R.string.settings_banking_on),
+                icon = Icons.Filled.PowerSettingsNew,
+                onClick = {
+                    justTurnedOff = false
+                    BackgroundTriggerSetup.openTriggerServiceToggle(context)
+                },
+                modifier = Modifier.fillMaxWidth(),
+                testTag = "banking_turn_on_button"
+            )
+        }
+        HelpText(stringResource(R.string.settings_banking_tile_tip))
+    }
+}
+

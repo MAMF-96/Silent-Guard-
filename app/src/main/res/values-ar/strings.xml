@@ -36,4 +36,7 @@
     <string name="protection_channel_desc">يُعلمك عندما تكون الاختصارات مفعّلة لكنها لا تعمل</string>
     <string name="protection_notif_title">الخدمة في الخلفية غير نشطة</string>
     <string name="protection_notif_text">قد لا تعمل الاختصارات. اضغط للتحقق.</string>
+    <string name="tile_pause_label">اختصارات الصوت</string>
+    <string name="tile_pause_on">مفعّلة · اضغط للإيقاف</string>
+    <string name="tile_pause_off">متوقفة · اضغط للتشغيل</string>
 </resources>

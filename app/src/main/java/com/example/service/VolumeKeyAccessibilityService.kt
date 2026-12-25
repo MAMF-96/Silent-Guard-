@@ -45,6 +45,7 @@ class VolumeKeyAccessibilityService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        current = java.lang.ref.WeakReference(this)
         val repo = PreferencesRepository(applicationContext)
         preferencesRepository = repo
         HardwareTriggerController.setAccessibilityActive(true)
@@ -138,6 +139,7 @@ class VolumeKeyAccessibilityService : AccessibilityService() {
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
+        if (current?.get() === this) current = null
         stopScreenOffKeys()
         HardwareTriggerController.setAccessibilityActive(false)
         val appContext = applicationContext
@@ -146,6 +148,7 @@ class VolumeKeyAccessibilityService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        if (current?.get() === this) current = null
         stopScreenOffKeys()
         HardwareTriggerController.setAccessibilityActive(false)
         super.onDestroy()
@@ -154,6 +157,21 @@ class VolumeKeyAccessibilityService : AccessibilityService() {
     companion object {
         private const val TAG = "VolumeKeyA11yService"
         private const val MAX_TAP_DURATION_MS = 400L
+
+        @Volatile
+        private var current: java.lang.ref.WeakReference<VolumeKeyAccessibilityService>? = null
+
+        /**
+         * Turns this accessibility service off (as if switched off in Accessibility settings),
+         * e.g. before using banking apps that refuse to run while it is on. Turning it back on
+         * needs the user in Accessibility settings. Returns false if the service isn't running.
+         */
+        fun pause(): Boolean {
+            val service = current?.get() ?: return false
+            Log.i(TAG, "Volume key service turned off by the user")
+            service.disableSelf()
+            return true
+        }
 
         /** Serial: key steps are processed one at a time, in arrival order, off the main thread. */
         private val keyScope = CoroutineScope(

@@ -45,4 +45,7 @@
     <string name="protection_channel_desc">Tells you when shortcuts are enabled but not working</string>
     <string name="protection_notif_title">Background service inactive</string>
     <string name="protection_notif_text">Shortcuts may not work. Tap to check.</string>
+    <string name="tile_pause_label">Volume shortcuts</string>
+    <string name="tile_pause_on">On · tap to turn off</string>
+    <string name="tile_pause_off">Off · tap to turn on</string>
 </resources>
