@@ -49,6 +49,14 @@ jobs:
           (yes 2>/dev/null || true) | sdkmanager --licenses > /dev/null
           sdkmanager "platforms;android-36" "platforms;android-36.1" "build-tools;36.0.0"
 
+      # Keep one debug signing key across runs. Without it each runner makes a new
+      # ~/.android/debug.keystore, and a newer APK can't install over an older one.
+      - name: Cache debug signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: debug-keystore-v1
+
       # Robolectric downloads its android-all jars at test time; cache them so a
       # Maven Central rate limit (HTTP 429) can't fail the unit tests.
       - name: Cache Robolectric jars
