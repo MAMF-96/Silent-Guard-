@@ -41,6 +41,20 @@ android {
     }
   }
 
+  // CI signs debug builds with one persistent key (see android-ci.yml) so each new APK
+  // installs over the previous one. Local builds keep the default debug key.
+  System.getenv("DEBUG_KEYSTORE_PATH")?.let { path ->
+    val ciDebugKeystore = file(path)
+    if (ciDebugKeystore.exists()) {
+      signingConfigs.getByName("debug") {
+        storeFile = ciDebugKeystore
+        storePassword = "android"
+        keyAlias = "androiddebugkey"
+        keyPassword = "android"
+      }
+    }
+  }
+
   buildTypes {
     release {
       isCrunchPngs = false
