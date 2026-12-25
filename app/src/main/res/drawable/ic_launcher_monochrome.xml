@@ -1,12 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Single-colour layer for Android 13 themed icons. -->
+<!-- Single-colour layer for themed icons (Android 13+, One UI "apply palette to app icons").
+     Launchers draw this layer smaller than the colour icon, so the glyph is enlarged and bold:
+     a solid shield with a lens cut out and a record dot in the middle. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:fillType="evenOdd"
-        android:pathData="M54,24L75.5,31Q78,32 78,35V52C78,68 68,78 54,84C40,78 30,68 30,52V35Q30,32 32.5,31ZM38,51a16,16 0 1,0 32,0a16,16 0 1,0 -32,0zM41.5,51a12.5,12.5 0 1,0 25,0a12.5,12.5 0 1,0 -25,0zM44,51a10,10 0 1,0 20,0a10,10 0 1,0 -20,0zM48.25,51a5.75,5.75 0 1,0 11.5,0a5.75,5.75 0 1,0 -11.5,0z" />
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:scaleX="1.2"
+        android:scaleY="1.2">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:fillType="evenOdd"
+            android:pathData="M54,24L75.5,31Q78,32 78,35V52C78,68 68,78 54,84C40,78 30,68 30,52V35Q30,32 32.5,31ZM40,52a14,14 0 1,0 28,0a14,14 0 1,0 -28,0zM48,52a6,6 0 1,0 12,0a6,6 0 1,0 -12,0z" />
+    </group>
 </vector>
