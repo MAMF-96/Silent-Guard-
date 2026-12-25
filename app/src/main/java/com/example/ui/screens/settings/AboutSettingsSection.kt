@@ -28,6 +28,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.material.icons.filled.Screenshot
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.mutableIntStateOf
+import com.example.ui.components.PinGateRequest
+import com.example.ui.components.RealPinConfirmDialog
 import com.example.R
 import com.example.permissions.PermissionManager
 
@@ -38,6 +45,26 @@ internal fun AboutSettingsSection(onRunSetupAgain: () -> Unit) {
     val versionName = remember(context) {
         runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: ""
     }
+
+    val isDecoy by com.example.security.AppSecurityManager.isDecoyMode.collectAsState()
+    val screenshotsAllowed by com.example.security.ScreenshotPolicy.allowed.collectAsState()
+    var versionTaps by remember { mutableIntStateOf(0) }
+    var screenshotOptionShown by rememberSaveable { mutableStateOf(false) }
+    var pinGate by remember { mutableStateOf<PinGateRequest?>(null) }
+    val gateTitle = stringResource(R.string.settings_screenshots_pin_title)
+    val gateDesc = stringResource(R.string.settings_screenshots_pin_desc)
+    fun onVersionTapped() {
+        if (isDecoy || screenshotOptionShown) return
+        versionTaps++
+        if (versionTaps < 7) return
+        versionTaps = 0
+        if (com.example.security.AppSecurityManager.hasPinConfigured(context)) {
+            pinGate = PinGateRequest(gateTitle, gateDesc) { screenshotOptionShown = true }
+        } else {
+            screenshotOptionShown = true
+        }
+    }
+    pinGate?.let { request -> RealPinConfirmDialog(request = request, onDismiss = { pinGate = null }) }
 
     var showGuide by rememberSaveable { mutableStateOf(false) }
     if (showGuide) {
@@ -98,7 +125,17 @@ internal fun AboutSettingsSection(onRunSetupAgain: () -> Unit) {
             )
             HelpText(stringResource(R.string.settings_about_tagline))
             if (versionName.isNotBlank()) {
-                Text(stringResource(R.string.settings_about_version, versionName), style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    stringResource(R.string.settings_about_version, versionName),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = { onVersionTapped() }
+                        )
+                        .testTag("about_version")
+                )
             }
             Text(
                 stringResource(R.string.settings_about_developer),
@@ -108,6 +145,19 @@ internal fun AboutSettingsSection(onRunSetupAgain: () -> Unit) {
                 modifier = Modifier.testTag("developed_by_mamf")
             )
             HelpText(stringResource(R.string.settings_about_privacy))
+        }
+
+        if (screenshotOptionShown && !isDecoy) {
+            SettingsGroupHeader(Icons.Filled.Screenshot, stringResource(R.string.settings_screenshots_header))
+            SettingsCard(modifier = Modifier.testTag("screenshots_card")) {
+                SettingSwitchRow(
+                    title = stringResource(R.string.settings_screenshots_title),
+                    description = stringResource(R.string.settings_screenshots_desc),
+                    checked = screenshotsAllowed,
+                    onCheckedChange = { com.example.security.ScreenshotPolicy.setAllowed(context, it) },
+                    testTag = "allow_screenshots_switch"
+                )
+            }
         }
     }
 }

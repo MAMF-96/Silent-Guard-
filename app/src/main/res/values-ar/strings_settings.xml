@@ -325,4 +325,9 @@
     <string name="settings_banking_on">إعادة تشغيل خدمة أزرار الصوت</string>
     <string name="settings_banking_tile_tip">أسرع: أضف مربع «اختصارات الصوت» إلى الإعدادات السريعة (اسحب لأسفل مرتين، اضغط ✎، واسحب المربع). ضغطة واحدة توقفها، واضغط مرة أخرى لإعادة تشغيلها.</string>
     <string name="settings_banking_off_done">تم إيقاف خدمة أزرار الصوت. يجب أن تفتح تطبيقات البنوك الآن.</string>
+    <string name="settings_screenshots_header">لقطات الشاشة</string>
+    <string name="settings_screenshots_title">السماح بلقطات الشاشة</string>
+    <string name="settings_screenshots_desc">يسمح بالتقاط لقطات الشاشة وتسجيل الشاشة للتطبيق. أثناء التفعيل تظهر معاينة التطبيقات الأخيرة التطبيق الحقيقي خلف التمويه، وقد تتم مزامنة اللقطات مع معرض السحابة. غير مسموح أبدًا في الجلسة الوهمية.</string>
+    <string name="settings_screenshots_pin_title">أدخل رمز PIN</string>
+    <string name="settings_screenshots_pin_desc">أكّد رمز PIN الحقيقي لإظهار خيار لقطات الشاشة.</string>
 </resources>

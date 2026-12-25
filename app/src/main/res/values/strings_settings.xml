@@ -321,4 +321,9 @@
     <string name="settings_banking_on">Turn volume-key service back on</string>
     <string name="settings_banking_tile_tip">Faster: add the “Volume shortcuts” tile to Quick Settings (swipe down twice, tap ✎, drag the tile in). One tap turns it off; tap again to turn it back on.</string>
     <string name="settings_banking_off_done">Volume-key service is off. Banking apps should open now.</string>
+    <string name="settings_screenshots_header">Screenshots</string>
+    <string name="settings_screenshots_title">Allow screenshots</string>
+    <string name="settings_screenshots_desc">Lets you take screenshots and screen recordings of the app. While on, the recent-apps preview also shows the real app behind a disguise, and screenshots may sync to your cloud gallery. Never allowed in a decoy session.</string>
+    <string name="settings_screenshots_pin_title">Enter your PIN</string>
+    <string name="settings_screenshots_pin_desc">Confirm your real PIN to show the screenshot option.</string>
 </resources>

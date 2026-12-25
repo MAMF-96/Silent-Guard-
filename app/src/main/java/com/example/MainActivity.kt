@@ -116,11 +116,21 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Block screenshots, screen recording and the recents thumbnail.
-        window.setFlags(
-            android.view.WindowManager.LayoutParams.FLAG_SECURE,
-            android.view.WindowManager.LayoutParams.FLAG_SECURE
+        // Block screenshots, screen recording and the recents thumbnail unless the user allowed them.
+        com.example.security.ScreenshotPolicy.load(applicationContext)
+        com.example.security.ScreenshotPolicy.applyTo(
+            window,
+            com.example.security.ScreenshotPolicy.allowed.value,
+            com.example.security.AppSecurityManager.isDecoyMode.value
         )
+        lifecycleScope.launch {
+            combine(
+                com.example.security.ScreenshotPolicy.allowed,
+                com.example.security.AppSecurityManager.isDecoyMode
+            ) { allowed, decoy -> allowed to decoy }.collect { (allowed, decoy) ->
+                com.example.security.ScreenshotPolicy.applyTo(window, allowed, decoy)
+            }
+        }
         enableEdgeToEdge()
 
         // Initialize core dependencies
