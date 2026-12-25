@@ -20,7 +20,8 @@ import kotlinx.coroutines.launch
  * holds a silent local media session, so the system routes each press to the media stream,
  * and reads the press direction from the resulting volume change. The media volume is kept
  * off its limits (so every press changes it) and restored when the screen turns on.
- * It stands aside while other audio is playing so the user's media volume keeps working.
+ * It is not armed if other audio is already playing when the screen turns off, so the
+ * user's media volume keeps working.
  * Nothing is ever played.
  */
 class ScreenOffVolumeKeySession(private val context: Context) {
