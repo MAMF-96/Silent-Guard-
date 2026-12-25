@@ -2,7 +2,9 @@
 
 Silent Guard is a personal safety app for Android. It records video, audio and photos, can start a capture from a hardware volume-key sequence while the app is in the background or the screen is off, and keeps the results in an on-device encrypted vault. The app can present a launcher disguise and a calculator-style lock screen, and it supports a decoy PIN and a panic PIN.
 
-The app's own code makes no network calls: its manifest does not declare `android.permission.INTERNET`, and the source contains no networking APIs.
+The app's only network use is the built-in updater (`update/AppUpdater.kt`). It reads `https://api.github.com/repos/MAMF-96/Silent-Guard-/releases/latest` when the app comes to the foreground, at most every 6 hours, and can be turned off. It downloads an APK only when the user taps Update. Media, settings and vault data are never sent anywhere. Before installing, the updater checks that the downloaded APK has the same package name and signing certificate as the installed app. Android enforces the same rule. Installation uses a `PackageInstaller` session with `USER_ACTION_NOT_REQUIRED` (API 31+), so after the first update (which needs the "Install unknown apps" permission and a confirmation) later updates may install without a prompt. The updater refuses to install while a capture is running.
+
+Every successful CI build of `main` is published as a GitHub release `v1.0.<run>` with `SilentGuard-1.0.<run>.apk`. The app's `versionCode` is `100 + <run>`, which is how the updater compares versions.
 
 - Namespace (Kotlin package root): `com.example`
 - Application ID: `com.aistudio.silentguard.afechn`
@@ -94,6 +96,8 @@ The main manifest declares the following. Each is listed with the code that uses
 | `RECEIVE_BOOT_COMPLETED` | `BootReceiver` re-applies trigger settings after boot or app update. It starts the shake service only if the trigger, shake detection and start-at-boot are all enabled. |
 | `MODIFY_AUDIO_SETTINGS` | Screen-off volume-key capture adjusts and then restores the media volume (see below). |
 | `USE_BIOMETRIC`, `USE_FINGERPRINT` | Optional biometric unlock through `BiometricPrompt`. Biometric unlock always opens the real vault. |
+| `INTERNET` | Built-in updater only: checks GitHub Releases and downloads a newer APK. |
+| `REQUEST_INSTALL_PACKAGES` | Built-in updater: hands the downloaded APK to Android's installer. |
 | `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` | Opens the system prompt that exempts the app from battery optimization, so background triggers are less likely to be killed. The user decides. |
 | Accessibility service (`BIND_ACCESSIBILITY_SERVICE`) | Receives volume-key events only (see below). |
 

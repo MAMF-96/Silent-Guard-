@@ -35,6 +35,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableIntStateOf
 import com.example.ui.components.PinGateRequest
 import com.example.ui.components.RealPinConfirmDialog
+import androidx.compose.material.icons.filled.SystemUpdate
 import com.example.R
 import com.example.permissions.PermissionManager
 
@@ -114,6 +115,21 @@ internal fun AboutSettingsSection(onRunSetupAgain: () -> Unit) {
                 modifier = Modifier.fillMaxWidth(),
                 testTag = "open_system_settings_button"
             )
+        }
+
+        if (!isDecoy) {
+            SettingsGroupHeader(Icons.Filled.SystemUpdate, stringResource(R.string.update_header))
+            SettingsCard(modifier = Modifier.testTag("updates_card")) {
+                com.example.update.UpdatesPanel { title, description, checked, onChange ->
+                    SettingSwitchRow(
+                        title = title,
+                        description = description,
+                        checked = checked,
+                        onCheckedChange = onChange,
+                        testTag = "update_auto_switch"
+                    )
+                }
+            }
         }
 
         SettingsGroupHeader(Icons.Filled.Info, stringResource(R.string.settings_about_header))

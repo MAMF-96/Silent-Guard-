@@ -110,6 +110,8 @@ fun AppNavigation(
         }
     }
 
+    if (!isDecoyMode) com.example.update.UpdateAvailableDialog()
+
     Scaffold(
         modifier = modifier.fillMaxSize().ambientBackground(),
         containerColor = Color.Transparent,

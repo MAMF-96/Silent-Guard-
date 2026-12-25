@@ -322,6 +322,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        com.example.update.AppUpdater.maybeAutoCheck(applicationContext)
         mainViewModel.refreshStorage()
         com.example.security.AppSecurityManager.checkBiometricAvailability(applicationContext)
         val hasPin = mainViewModel.userSettings.value.pinCodeHash.isNotBlank() || com.example.security.AppSecurityManager.hasPinConfigured(applicationContext)

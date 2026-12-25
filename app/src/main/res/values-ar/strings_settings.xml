@@ -330,4 +330,23 @@
     <string name="settings_screenshots_desc">يسمح بالتقاط لقطات الشاشة وتسجيل الشاشة للتطبيق. أثناء التفعيل تظهر معاينة التطبيقات الأخيرة التطبيق الحقيقي خلف التمويه، وقد تتم مزامنة اللقطات مع معرض السحابة. غير مسموح أبدًا في الجلسة الوهمية.</string>
     <string name="settings_screenshots_pin_title">أدخل رمز PIN</string>
     <string name="settings_screenshots_pin_desc">أكّد رمز PIN الحقيقي لإظهار خيار لقطات الشاشة.</string>
+    <string name="update_header">التحديثات</string>
+    <string name="update_current">الإصدار المثبت: %1$s</string>
+    <string name="update_checking">جارٍ البحث عن تحديثات…</string>
+    <string name="update_up_to_date">لديك أحدث إصدار.</string>
+    <string name="update_ready">الإصدار %1$s متاح.</string>
+    <string name="update_downloading">جارٍ التنزيل… %1$d%%</string>
+    <string name="update_installing">جارٍ التثبيت… قد يطلب منك أندرويد التأكيد.</string>
+    <string name="update_failed_network">تعذّر البحث عن تحديثات. تحقّق من اتصال الإنترنت وحاول مرة أخرى.</string>
+    <string name="update_failed_download">فشل التنزيل. حاول مرة أخرى.</string>
+    <string name="update_failed_signature">الملف الذي تم تنزيله ليس تحديثًا أصليًا لـ Silent Guard، لذلك لم يتم تثبيته.</string>
+    <string name="update_failed_install">لم يتم تثبيت التحديث. حاول مرة أخرى.</string>
+    <string name="update_check_now">البحث عن تحديثات</string>
+    <string name="update_now">حدّث الآن</string>
+    <string name="update_later">لاحقًا</string>
+    <string name="update_auto_title">البحث عن التحديثات تلقائيًا</string>
+    <string name="update_auto_desc">يبحث عن إصدار جديد على GitHub عند فتح التطبيق، مرة كل 6 ساعات على الأكثر. لا يتم تنزيل أي شيء سوى رقم الإصدار إلا إذا ضغطت تحديث.</string>
+    <string name="update_available_title">يتوفر تحديث</string>
+    <string name="update_available_body">Silent Guard %1$s جاهز للتثبيت (لديك %2$s). سيتم إعادة تشغيل التطبيق.</string>
+    <string name="update_wait_recording">أوقف التسجيل أولًا: التحديث يعيد تشغيل التطبيق.</string>
 </resources>

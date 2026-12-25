@@ -14,7 +14,7 @@
 
 Silent Guard is your personal safety recorder. In a dangerous or uncomfortable moment, press a quick pattern on your phone's **volume buttons**, even with the phone in your pocket and the screen off, and it starts recording video or sound. A small vibration tells you it's working. Your recordings are locked in a private vault that only you can open.
 
-**No account. No internet. Nothing ever leaves your phone.**
+**No account. No cloud. Your recordings never leave your phone.**
 
 ---
 
@@ -44,6 +44,9 @@ One tap in your quick panel switches the volume-button feature off, so your bank
 📖 **Picture guide for every setting**
 Not a tech person? Illustrated steps show exactly where to tap on your phone.
 
+🔄 **Updates itself**
+The app checks for a new version and installs it with one tap. Your recordings and settings stay.
+
 🌗 **Light and dark look, English and Arabic**
 
 ---
@@ -70,7 +73,7 @@ Not a tech person? Illustrated steps show exactly where to tap on your phone.
 2. Open it on your phone and tap **Install**. If Play Protect blocks it, see the [install help](docs/USER_GUIDE.md#-install).
 3. Follow the short setup helper. That's it.
 
-To update, install the new file over the old one. Your recordings stay.
+After that, the app tells you when a new version is out and updates itself with one tap.
 
 👉 **[Full step-by-step guide with pictures](docs/USER_GUIDE.md)**
 
@@ -78,7 +81,7 @@ To update, install the new file over the old one. Your recordings stay.
 
 ## 🔐 Your privacy
 
-- The app has **no internet permission**, so it can't send anything anywhere.
+- The app **never uploads anything**. Its only internet use is checking GitHub for a new version of the app, and you can turn that off.
 - Recordings are **encrypted on your phone**.
 - The volume-button feature uses Android's accessibility service **only to see volume-button presses**. It cannot read your screen, messages or passwords.
 - No ads, no tracking, no account.

@@ -10,7 +10,7 @@ A simple, step-by-step guide. No technical knowledge needed.
 2. Open the file on your phone and tap **Install**.
 3. If you see **"App blocked to protect your device"**, tap **More details → Install anyway**.
    No such button? Open **Play Store → your profile picture → Play Protect → ⚙** and turn off **"Scan apps with Play Protect"** for a moment. Install, then turn it back on.
-4. **Updating later:** just install the new file over the old one. Your recordings and settings stay.
+4. **Updating later:** the app does it for you. See [Updates](#-updates).
 
 ---
 
@@ -158,6 +158,20 @@ Not sure where to tap? **Settings → About → Permission guide** shows picture
 
 ---
 
+## 🔄 Updates
+
+The app looks for a new version by itself each time you open it (at most every 6 hours).
+
+- When one is out, you'll see **"Update available"**. Tap **Update now**, and the app downloads it and restarts. Your recordings and settings stay.
+- **The first time only,** Android asks you to allow **"Install unknown apps"** for Silent Guard. Turn it on, go back, and tap **Update now** again. Android may also ask you to confirm the install.
+- Want to check yourself? Go to **Settings → About → Updates → Check for updates**.
+- Don't want automatic checks? Turn off **"Check for updates automatically"** in the same place.
+- If you're recording, finish the recording first, because updating restarts the app.
+
+The app only installs updates signed by the same developer. A fake file is rejected.
+
+---
+
 ## 🌗 Light or dark
 
 | Dark | Light |
@@ -177,4 +191,5 @@ The app follows your phone's look and language (English or Arabic). You can chan
 | **"Restricted setting"** | Go to **Settings → Apps → Silent Guard → ⋮ (top right) → Allow restricted settings**. Then try again. |
 | **Volume buttons don't start recording** | Check the home screen's protection status and fix what it shows. On Samsung, also open **Settings → Battery → Background usage limits** and make sure Silent Guard isn't "sleeping". |
 | **Doesn't work while music is playing** | With the screen off, the volume buttons control your music instead. Pause the music first. |
+| **"Couldn't check for updates"** | You're offline, or GitHub is unreachable. Try again later. |
 | **Old icon still showing** | Press Home to leave the app. If you just updated, restart the phone once. |
