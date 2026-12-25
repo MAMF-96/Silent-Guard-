@@ -55,9 +55,9 @@ is_recording() {
 # filtering, so the service would never see it.
 press() {
   local code="$1"
-  adb shell "sendevent $KEYDEV 1 $code 1; sendevent $KEYDEV 0 0 0"
-  sleep 0.08
-  adb shell "sendevent $KEYDEV 1 $code 0; sendevent $KEYDEV 0 0 0"
+  # Down and up in one shell call: two separate adb calls can be ~1 s apart on a slow
+  # CI emulator, which the service rightly reads as a long press.
+  adb shell "sendevent $KEYDEV 1 $code 1; sendevent $KEYDEV 0 0 0; sleep 0.08; sendevent $KEYDEV 1 $code 0; sendevent $KEYDEV 0 0 0"
   sleep 0.35
 }
 
