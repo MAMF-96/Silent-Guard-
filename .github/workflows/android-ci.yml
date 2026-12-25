@@ -132,10 +132,14 @@ jobs:
           if-no-files-found: ignore
 
   trigger-e2e:
-    name: Background volume-key trigger (emulator)
+    name: Background volume-key trigger (Android API ${{ matrix.api }})
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [33, 34]
 
     steps:
       - name: Check out repository
@@ -153,10 +157,10 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
-      - name: Run trigger test on Android 14 emulator
+      - name: Run trigger test on emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: ${{ matrix.api }}
           target: google_apis
           arch: x86_64
           disable-animations: true
@@ -167,6 +171,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: trigger-e2e-logs
+          name: trigger-e2e-logs-api${{ matrix.api }}
           path: e2e-out/
           if-no-files-found: ignore
