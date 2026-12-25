@@ -25,6 +25,7 @@ import androidx.lifecycle.LifecycleRegistry
 import com.example.MainActivity
 import com.example.R
 import com.example.camera.CameraFacing
+import com.example.camera.DeviceRotationTracker
 import com.example.camera.EmergencyPhotoCaptureController
 import com.example.camera.buildStillCapture
 import com.example.data.datastore.PreferencesRepository
@@ -69,6 +70,9 @@ class EmergencyPhotoService : Service(), LifecycleOwner {
 
     private var cameraProvider: ProcessCameraProvider? = null
     private var imageCapture: ImageCapture? = null
+    private val rotationTracker: DeviceRotationTracker by lazy {
+        DeviceRotationTracker(this) { rotation -> imageCapture?.targetRotation = rotation }
+    }
     private var wakeLock: PowerManager.WakeLock? = null
     private var isStopping = false
     private var foregroundStarted = false
@@ -138,6 +142,7 @@ class EmergencyPhotoService : Service(), LifecycleOwner {
         }
 
         acquireWakeLock()
+        rotationTracker.start()
         if (imageCapture != null && cameraProvider != null) {
             takeSinglePhoto()
         } else if (initJob?.isActive != true) {
@@ -209,6 +214,7 @@ class EmergencyPhotoService : Service(), LifecycleOwner {
                 }
 
                 val provider = ProcessCameraProvider.awaitInstance(this@EmergencyPhotoService)
+                rotationTracker.awaitFirstReading()
                 if (isStopping) return@launch
                 cameraProvider = provider
 
@@ -248,6 +254,7 @@ class EmergencyPhotoService : Service(), LifecycleOwner {
             val photoFile = storageRepository.createEmergencyPhotoFile()
             val outputOptions = ImageCapture.OutputFileOptions.Builder(photoFile).build()
 
+            rotationTracker.rotation?.let { capture.targetRotation = it }
             pendingShots++
             capture.takePicture(
                 outputOptions,
@@ -318,6 +325,7 @@ class EmergencyPhotoService : Service(), LifecycleOwner {
         } catch (_: Exception) {}
         imageCapture = null
 
+        rotationTracker.stop()
         releaseWakeLock()
         EmergencyPhotoCaptureController.onPhotoCaptureStopped()
         try {
@@ -385,6 +393,7 @@ class EmergencyPhotoService : Service(), LifecycleOwner {
     override fun onDestroy() {
         lifecycleRegistry.currentState = Lifecycle.State.DESTROYED
         serviceScope.cancel()
+        rotationTracker.stop()
         releaseWakeLock()
         EmergencyPhotoCaptureController.setServiceRunning(false)
         super.onDestroy()

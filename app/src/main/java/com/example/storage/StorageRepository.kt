@@ -14,6 +14,7 @@ import android.util.Log
 import androidx.core.content.FileProvider
 import com.example.data.datastore.CleanupPolicy
 import com.example.data.datastore.PreferencesRepository
+import com.example.media.MediaProcessor
 import com.example.security.AppSecurityManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -388,7 +389,8 @@ class StorageRepository(
         val maxDim = maxOf(bounds.outWidth, bounds.outHeight)
         if (maxDim <= 0) return null
         val opts = BitmapFactory.Options().apply { inSampleSize = sampleSizeFor(maxDim) }
-        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts) ?: return null
+        return MediaProcessor.applyMatrix(bitmap, MediaProcessor.readExifMatrix(bytes))
     }
 
     private fun createThumbnail(plain: File): Bitmap? {
@@ -398,7 +400,8 @@ class StorageRepository(
             val maxDim = maxOf(bounds.outWidth, bounds.outHeight)
             if (maxDim <= 0) return null
             val opts = BitmapFactory.Options().apply { inSampleSize = sampleSizeFor(maxDim) }
-            return BitmapFactory.decodeFile(plain.absolutePath, opts)
+            val bitmap = BitmapFactory.decodeFile(plain.absolutePath, opts) ?: return null
+            return MediaProcessor.applyMatrix(bitmap, MediaProcessor.readExifMatrix(plain))
         }
         if (!plain.name.endsWith(".mp4", ignoreCase = true)) return null
         val retriever = MediaMetadataRetriever()

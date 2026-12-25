@@ -34,6 +34,7 @@ import androidx.lifecycle.LifecycleRegistry
 import com.example.MainActivity
 import com.example.R
 import com.example.camera.CameraFacing
+import com.example.camera.DeviceRotationTracker
 import com.example.camera.EmergencyPhotoCaptureController
 import com.example.camera.PhotoQualityOption
 import com.example.camera.VideoQualityOption
@@ -110,6 +111,9 @@ class RecordingService : Service(), LifecycleOwner {
     private var videoCapture: VideoCapture<Recorder>? = null
     private var imageCapture: ImageCapture? = null
     private var activeRecording: Recording? = null
+    private val rotationTracker: DeviceRotationTracker by lazy {
+        DeviceRotationTracker(this) { applyTargetRotation() }
+    }
 
     private var sessionId: String = ""
     private var currentSegmentIndex: Int = 1
@@ -301,6 +305,7 @@ class RecordingService : Service(), LifecycleOwner {
         lastStorageCheckMs = 0L
         RecordingSessionController.setServiceRunning(true)
         RecordingSessionController.updateState(RecordingState.Starting)
+        rotationTracker.start()
 
         // Acquire WakeLock to keep recording running uninterrupted when screen is off
         releaseWakeLock()
@@ -372,6 +377,7 @@ class RecordingService : Service(), LifecycleOwner {
 
     private suspend fun initCameraAndStartSegment() {
         val provider = ProcessCameraProvider.awaitInstance(this)
+        rotationTracker.awaitFirstReading()
         // A stop may have arrived while waiting; do not reopen the camera after it.
         if (!sessionActive || isStoppingSession) return
         cameraProvider = provider
@@ -443,6 +449,9 @@ class RecordingService : Service(), LifecycleOwner {
                 failSession(RecordingErrorType.INITIALIZATION_FAILED, "Recorder initialization failed.")
                 return
             }
+
+            // The rotation metadata of a segment is fixed when it starts.
+            applyTargetRotation()
 
             val hasMicPermission = PermissionManager.hasAudioPermission(this)
             if (audioEnabled && hasMicPermission) {
@@ -572,6 +581,13 @@ class RecordingService : Service(), LifecycleOwner {
         }
     }
 
+    /** Follows the way the phone is held; leaves the CameraX default while it is unknown. */
+    private fun applyTargetRotation() {
+        val rotation = rotationTracker.rotation ?: return
+        videoCapture?.targetRotation = rotation
+        imageCapture?.targetRotation = rotation
+    }
+
     /**
      * Binds VideoCapture (+ ImageCapture when the device can handle it) with graceful degradation.
      * High qualities (1080p/4K) combined with a full-resolution still stream exceed the guaranteed
@@ -645,6 +661,7 @@ class RecordingService : Service(), LifecycleOwner {
             val photoFile = storageRepository.createEmergencyPhotoFile()
             val outputOptions = ImageCapture.OutputFileOptions.Builder(photoFile).build()
 
+            applyTargetRotation()
             capture.takePicture(
                 outputOptions,
                 ContextCompat.getMainExecutor(this),
@@ -784,6 +801,7 @@ class RecordingService : Service(), LifecycleOwner {
         durationTickerJob?.cancel()
 
         releaseWakeLock()
+        rotationTracker.stop()
 
         // CameraX unbinding must happen on the main thread (we are on it).
         try {
@@ -920,6 +938,7 @@ class RecordingService : Service(), LifecycleOwner {
         serviceScope.cancel()
 
         releaseWakeLock()
+        rotationTracker.stop()
 
         try {
             activeRecording?.close()

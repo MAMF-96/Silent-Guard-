@@ -19,6 +19,7 @@ import android.media.MediaMuxer
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.ByteBuffer
@@ -365,14 +366,7 @@ object MediaProcessor {
             var bitmap = decodeSampledBitmap(sourceFile, MAX_EDIT_DIMENSION) ?: return@withContext false
 
             // 0. Bake the EXIF orientation into the pixels so edits are not applied to a sideways image
-            val exifMatrix = readExifMatrix(sourceFile)
-            if (exifMatrix != null) {
-                val oriented = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, exifMatrix, true)
-                if (oriented != bitmap) {
-                    bitmap.recycle()
-                    bitmap = oriented
-                }
-            }
+            bitmap = applyMatrix(bitmap, readExifMatrix(sourceFile))
 
             // 1. Apply Aspect Ratio Crop if requested
             if (options.cropRatio.ratio != null) {
@@ -572,9 +566,23 @@ object MediaProcessor {
     }
 
     /** Returns a matrix that applies the file's EXIF orientation, or null when no transform is needed. */
-    private fun readExifMatrix(file: File): Matrix? {
+    internal fun readExifMatrix(file: File): Matrix? = exifMatrix { ExifInterface(file.absolutePath) }
+
+    /** Same as [readExifMatrix] for an image held in memory. */
+    internal fun readExifMatrix(bytes: ByteArray): Matrix? =
+        exifMatrix { ExifInterface(ByteArrayInputStream(bytes)) }
+
+    /** Returns [bitmap] transformed by [matrix], recycling the source if a new bitmap was made. */
+    internal fun applyMatrix(bitmap: Bitmap, matrix: Matrix?): Bitmap {
+        if (matrix == null) return bitmap
+        val oriented = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+        if (oriented != bitmap) bitmap.recycle()
+        return oriented
+    }
+
+    private fun exifMatrix(open: () -> ExifInterface): Matrix? {
         return try {
-            val orientation = ExifInterface(file.absolutePath).getAttributeInt(
+            val orientation = open().getAttributeInt(
                 ExifInterface.TAG_ORIENTATION,
                 ExifInterface.ORIENTATION_NORMAL
             )
