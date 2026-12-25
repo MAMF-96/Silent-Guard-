@@ -345,4 +345,5 @@
     <string name="update_available_title">Update available</string>
     <string name="update_available_body">Silent Guard %1$s is ready to install (you have %2$s). The app will restart.</string>
     <string name="update_wait_recording">Stop the recording first: updating restarts the app.</string>
+    <string name="settings_screenshots_hide">Hide this option</string>
 </resources>

@@ -173,6 +173,12 @@ internal fun AboutSettingsSection(onRunSetupAgain: () -> Unit) {
                     onCheckedChange = { com.example.security.ScreenshotPolicy.setAllowed(context, it) },
                     testTag = "allow_screenshots_switch"
                 )
+                androidx.compose.material3.TextButton(
+                    onClick = { screenshotOptionShown = false },
+                    modifier = Modifier.testTag("hide_screenshots_option")
+                ) {
+                    Text(stringResource(R.string.settings_screenshots_hide))
+                }
             }
         }
     }

@@ -349,4 +349,5 @@
     <string name="update_available_title">يتوفر تحديث</string>
     <string name="update_available_body">Silent Guard %1$s جاهز للتثبيت (لديك %2$s). سيتم إعادة تشغيل التطبيق.</string>
     <string name="update_wait_recording">أوقف التسجيل أولًا: التحديث يعيد تشغيل التطبيق.</string>
+    <string name="settings_screenshots_hide">إخفاء هذا الخيار</string>
 </resources>
