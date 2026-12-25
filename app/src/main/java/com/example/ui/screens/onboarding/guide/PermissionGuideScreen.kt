@@ -111,5 +111,6 @@ private fun topicLabel(topic: GuideTopic): Int = when (topic) {
     GuideTopic.CAPTURE -> R.string.guide_topic_capture
     GuideTopic.ACCESSIBILITY -> R.string.guide_topic_accessibility
     GuideTopic.BATTERY -> R.string.guide_topic_battery
+    GuideTopic.BANKING -> R.string.guide_topic_banking
     GuideTopic.PLAY_PROTECT -> R.string.guide_topic_play_protect
 }

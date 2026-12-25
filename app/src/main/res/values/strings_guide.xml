@@ -113,4 +113,23 @@
     <string name="guide_hide_steps">Hide the pictures</string>
     <string name="settings_guide_open">Permission guide with pictures</string>
     <string name="settings_guide_desc">Step-by-step pictures for every permission the app needs.</string>
+    <string name="guide_topic_banking">Banking apps</string>
+    <string name="guide_bank_intro">Some banking apps refuse to open while the volume-key service is on. Turn it off before banking and back on afterwards. The volume-key trigger does not work while it is off.</string>
+    <string name="guide_bank_part_a">Part A: add the switch (once)</string>
+    <string name="guide_bank_part_b">Part B: before banking</string>
+    <string name="guide_bank_part_c">Part C: after banking</string>
+    <string name="guide_bank_edit">Swipe down twice from the top of the screen, then tap the ✎ (edit) button.</string>
+    <string name="guide_bank_edit_cd">Quick panel with the edit pencil button highlighted.</string>
+    <string name="guide_bank_add">Find “%1$s” in the available tiles and drag it into your quick panel. Tap Done.</string>
+    <string name="guide_bank_add_cd">List of available tiles with the %1$s tile highlighted.</string>
+    <string name="guide_bank_off">Tap “%1$s” once. It turns grey (Off). Unlock your phone if asked. Your banking apps open now.</string>
+    <string name="guide_bank_off_cd">Quick panel with the %1$s tile, currently on, highlighted.</string>
+    <string name="guide_bank_on">Tap “%1$s” again. Its switch page opens: turn the switch on and tap Allow.</string>
+    <string name="guide_bank_on_cd">The %1$s settings page with its switch turned on.</string>
+    <string name="guide_bank_in_app">You can also do this in the app: Settings → Triggers → Banking apps.</string>
+    <string name="guide_bank_in_app_cd">Banking apps card in the app with the turn-off button highlighted.</string>
+    <string name="guide_bank_open_switch">Open the volume-key switch</string>
+    <string name="guide_mock_quick_panel">Quick panel</string>
+    <string name="guide_mock_wifi">Wi-Fi</string>
+    <string name="guide_mock_available_tiles">Available buttons</string>
 </resources>

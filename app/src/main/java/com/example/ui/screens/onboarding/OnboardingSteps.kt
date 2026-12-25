@@ -223,7 +223,10 @@ internal fun TriggerStep(viewModel: MainViewModel, settingsViewModel: SettingsVi
             Text(stringResource(R.string.onboarding_app_settings))
         }
         // Shown only after Agree, so the guide's own settings shortcut can't bypass Decline.
-        if (protection.triggerEnabled) GuideExpander(GuideTopic.ACCESSIBILITY)
+        if (protection.triggerEnabled) {
+            GuideExpander(GuideTopic.ACCESSIBILITY)
+            GuideExpander(GuideTopic.BANKING)
+        }
     }
 }
 

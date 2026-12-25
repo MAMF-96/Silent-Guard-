@@ -112,4 +112,23 @@
     <string name="guide_hide_steps">إخفاء الصور</string>
     <string name="settings_guide_open">دليل الأذونات بالصور</string>
     <string name="settings_guide_desc">صور خطوة بخطوة لكل إذن يحتاجه التطبيق.</string>
+    <string name="guide_topic_banking">تطبيقات البنوك</string>
+    <string name="guide_bank_intro">بعض تطبيقات البنوك ترفض الفتح وخدمة أزرار الصوت مفعّلة. أوقفها قبل استخدام البنك وشغّلها بعد ذلك. لا يعمل مشغّل أزرار الصوت أثناء إيقافها.</string>
+    <string name="guide_bank_part_a">الجزء أ: أضف المفتاح (مرة واحدة)</string>
+    <string name="guide_bank_part_b">الجزء ب: قبل استخدام البنك</string>
+    <string name="guide_bank_part_c">الجزء ج: بعد استخدام البنك</string>
+    <string name="guide_bank_edit">اسحب من أعلى الشاشة لأسفل مرتين، ثم اضغط زر ✎ (تعديل).</string>
+    <string name="guide_bank_edit_cd">اللوحة السريعة مع إبراز زر التعديل.</string>
+    <string name="guide_bank_add">ابحث عن «%1$s» في المربعات المتاحة واسحبه إلى اللوحة السريعة. اضغط تم.</string>
+    <string name="guide_bank_add_cd">قائمة المربعات المتاحة مع إبراز مربع %1$s.</string>
+    <string name="guide_bank_off">اضغط «%1$s» مرة واحدة. يصبح رماديًا (متوقف). افتح قفل الهاتف إذا طُلب منك. تفتح تطبيقات البنوك الآن.</string>
+    <string name="guide_bank_off_cd">اللوحة السريعة مع إبراز مربع %1$s وهو مفعّل.</string>
+    <string name="guide_bank_on">اضغط «%1$s» مرة أخرى. تفتح صفحة المفتاح: شغّل المفتاح واضغط سماح.</string>
+    <string name="guide_bank_on_cd">صفحة إعدادات %1$s والمفتاح مفعّل.</string>
+    <string name="guide_bank_in_app">يمكنك أيضًا فعل ذلك من التطبيق: الإعدادات ← المشغّلات ← تطبيقات البنوك.</string>
+    <string name="guide_bank_in_app_cd">بطاقة تطبيقات البنوك في التطبيق مع إبراز زر الإيقاف.</string>
+    <string name="guide_bank_open_switch">فتح مفتاح خدمة أزرار الصوت</string>
+    <string name="guide_mock_quick_panel">اللوحة السريعة</string>
+    <string name="guide_mock_wifi">واي فاي</string>
+    <string name="guide_mock_available_tiles">الأزرار المتاحة</string>
 </resources>

@@ -19,7 +19,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.R
 
-enum class GuideTopic { CAPTURE, ACCESSIBILITY, BATTERY, PLAY_PROTECT }
+enum class GuideTopic { CAPTURE, ACCESSIBILITY, BATTERY, BANKING, PLAY_PROTECT }
 
 /**
  * Illustrated steps for one [topic] and its settings shortcut. Does not scroll; place it
@@ -35,6 +35,7 @@ fun PermissionGuide(topic: GuideTopic, modifier: Modifier = Modifier) {
             GuideTopic.ACCESSIBILITY -> GuideNote(R.string.guide_acc_intro)
             GuideTopic.BATTERY -> GuideNote(R.string.guide_battery_intro)
             GuideTopic.PLAY_PROTECT -> GuideNote(R.string.guide_protect_intro)
+            GuideTopic.BANKING -> GuideNote(R.string.guide_bank_intro)
             GuideTopic.CAPTURE -> Unit
         }
         GuideNote(R.string.guide_note_phone)
@@ -43,6 +44,7 @@ fun PermissionGuide(topic: GuideTopic, modifier: Modifier = Modifier) {
                 GuideTopic.CAPTURE -> captureGuideSteps()
                 GuideTopic.ACCESSIBILITY -> accessibilityGuideSteps()
                 GuideTopic.BATTERY -> batteryGuideSteps()
+                GuideTopic.BANKING -> bankingGuideSteps()
                 GuideTopic.PLAY_PROTECT -> playProtectGuideSteps()
             }
         )
@@ -65,6 +67,9 @@ private fun GuideActions(topic: GuideTopic) {
             ) {
                 Text(stringResource(R.string.guide_open_app_info))
             }
+        }
+        GuideTopic.BANKING -> GuideButton(R.string.guide_bank_open_switch) {
+            com.example.trigger.BackgroundTriggerSetup.openTriggerServiceToggle(context)
         }
         // Informational only: nothing in this app should open Play Protect.
         GuideTopic.PLAY_PROTECT -> Unit

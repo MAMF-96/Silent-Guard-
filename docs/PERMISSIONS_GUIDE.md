@@ -44,7 +44,23 @@ Samsung tip:
 5. Tap **Never sleeping apps**.
 6. Tap **+**, choose Silent Guard, then tap **Add**.
 
-## 4. Optional: installing the APK was blocked
+## 4. Banking apps
+
+Some banking apps refuse to open while the volume-key service is on. Turn it off before banking and back on afterwards; the volume-key trigger does not work while it is off.
+
+### Part A: add the switch (once)
+1. Swipe down twice from the top of the screen, then tap ✎ (edit).
+2. Drag **Volume shortcuts** into the quick panel. Tap Done.
+
+### Part B: before banking
+3. Tap **Volume shortcuts** once. It turns grey (Off). Unlock if asked.
+
+### Part C: after banking
+4. Tap **Volume shortcuts** again. Its switch page opens: turn it on and tap Allow.
+
+The same buttons are in the app: Settings → Triggers → Banking apps.
+
+## 5. Optional: installing the APK was blocked
 
 Do this only if you trust where the file came from.
 
