@@ -328,6 +328,25 @@ fun MyApplicationTheme(
     val (accentColor, accentGlow) = getAccentColors(accentTheme, isDark)
     val colorScheme = createColorScheme(accentColor, isDark)
 
+    // Status/navigation bar icons follow the app theme, not the system one: with the app in
+    // light mode on a dark-mode phone, white icons would sit on the white background.
+    val view = androidx.compose.ui.platform.LocalView.current
+    if (!view.isInEditMode) {
+        androidx.compose.runtime.SideEffect {
+            var ctx: android.content.Context? = view.context
+            while (ctx is android.content.ContextWrapper && ctx !is android.app.Activity) {
+                ctx = ctx.baseContext
+            }
+            val window = (ctx as? android.app.Activity)?.window
+            if (window != null) {
+                androidx.core.view.WindowCompat.getInsetsController(window, view).apply {
+                    isAppearanceLightStatusBars = !isDark
+                    isAppearanceLightNavigationBars = !isDark
+                }
+            }
+        }
+    }
+
     CompositionLocalProvider(
         LocalCustomTheme provides themeColors(accentColor, accentGlow, isDark),
         LocalSemanticColors provides semanticColors(accentColor, isDark),

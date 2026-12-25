@@ -149,6 +149,31 @@ sleep 8
 run_case screen-off || FAILED=1
 adb shell input keyevent KEYCODE_WAKEUP
 
+log "Case 3: launcher icon switch (Calculator, Samsung style)"
+launcher_entries() {
+  adb shell cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER "$PKG"
+}
+adb shell am broadcast -n "$RECEIVER" -a com.example.debug.SWITCH_ICON
+sleep 4
+launcher_entries > "$OUT/launcher-after-switch.txt"
+if grep -q "AliasSamsungCalculator" "$OUT/launcher-after-switch.txt" && \
+   [ "$(grep -c "$PKG/" "$OUT/launcher-after-switch.txt")" -eq 1 ]; then
+  log "PASS: icon-switch (exactly one launcher entry: Samsung calculator)"
+else
+  log "FAIL: icon-switch"; cat "$OUT/launcher-after-switch.txt"; FAILED=1
+fi
+adb logcat -c
+adb shell am broadcast -n "$RECEIVER" -a com.example.debug.PUBLISH_ICON
+sleep 4
+adb logcat -d > "$OUT/logcat-icon-publish.txt"
+if grep -q "PACKAGE_CHANGED\|Publishing pending launcher icon change" "$OUT/logcat-icon-publish.txt"; then
+  log "PASS: icon-publish"
+else
+  log "FAIL: icon-publish"; FAILED=1
+fi
+launcher_entries > "$OUT/launcher-after-publish.txt"
+grep -q "AliasSamsungCalculator" "$OUT/launcher-after-publish.txt" || { log "FAIL: icon lost after publish"; FAILED=1; }
+
 adb logcat -d > "$OUT/logcat-final.txt"
 if [ "$FAILED" -ne 0 ]; then
   log "Background trigger e2e FAILED"

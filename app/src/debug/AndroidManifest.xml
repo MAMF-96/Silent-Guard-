@@ -10,6 +10,8 @@
                 <action android:name="com.example.debug.CONFIGURE" />
                 <action android:name="com.example.debug.STOP_RECORDING" />
                 <action android:name="com.example.debug.SIMULATE_SEQUENCE" />
+                <action android:name="com.example.debug.SWITCH_ICON" />
+                <action android:name="com.example.debug.PUBLISH_ICON" />
             </intent-filter>
         </receiver>
     </application>

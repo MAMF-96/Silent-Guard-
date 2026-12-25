@@ -45,6 +45,18 @@ class DebugConfigReceiver : BroadcastReceiver() {
                             t += 300L
                         }
                     }
+                    ACTION_SWITCH_ICON -> {
+                        val repo = PreferencesRepository(app)
+                        val r = com.example.stealth.IconSwitchManager(app, repo).switchAlias(
+                            com.example.stealth.LauncherAlias.CALCULATOR,
+                            com.example.stealth.IconPack.SAMSUNG
+                        )
+                        Log.i(TAG, "Icon switch -> $r")
+                    }
+                    ACTION_PUBLISH_ICON -> {
+                        Log.i(TAG, "Publishing icon change (process will end)")
+                        com.example.stealth.IconSwitchManager.commitPendingLauncherRefresh(app, captureRunning = false)
+                    }
                     ACTION_STOP -> {
                         RecordingSessionController.stopRecording(app, "e2e stop")
                         Log.i(TAG, "Stop requested")
@@ -63,6 +75,8 @@ class DebugConfigReceiver : BroadcastReceiver() {
         const val ACTION_CONFIGURE = "com.example.debug.CONFIGURE"
         const val ACTION_STOP = "com.example.debug.STOP_RECORDING"
         const val ACTION_SIMULATE = "com.example.debug.SIMULATE_SEQUENCE"
+        const val ACTION_SWITCH_ICON = "com.example.debug.SWITCH_ICON"
+        const val ACTION_PUBLISH_ICON = "com.example.debug.PUBLISH_ICON"
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     }
 }

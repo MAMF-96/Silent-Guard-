@@ -261,7 +261,7 @@
     <string name="settings_msg_unavailable">This setting is unavailable.</string>
     <string name="settings_msg_unlock_to_change">Unlock with your main PIN to change this setting.</string>
     <string name="settings_msg_save_failed">Could not save the setting. Please try again.</string>
-    <string name="settings_msg_profile_applied">Disguise applied: the app now appears as “%1$s”.</string>
+    <string name="settings_msg_profile_applied">Disguise applied: the app now appears as “%1$s”. The new icon appears when you leave the app.</string>
     <string name="settings_msg_profile_updated">Disguise name saved: %1$s</string>
     <string name="settings_msg_shortcut_pinned">Shortcut “%1$s” added to the home screen.</string>
     <string name="settings_msg_shortcut_unsupported">This launcher does not support pinned shortcuts.</string>
@@ -280,7 +280,7 @@
     <string name="settings_msg_panic_set">Panic wipe PIN saved.</string>
     <string name="settings_msg_decoy_off">Decoy PIN turned off.</string>
     <string name="settings_msg_decoy_set">Decoy PIN saved.</string>
-    <string name="settings_msg_alias_switched">App icon and name changed. The launcher may take a moment to update.</string>
+    <string name="settings_msg_alias_switched">App icon and name changed. The new icon appears when you leave the app.</string>
     <string name="settings_msg_alias_failed">Could not change the app icon. Please try again.</string>
     <string name="settings_msg_listener_on">Volume-button trigger turned on.</string>
     <string name="settings_msg_listener_off">Volume-button trigger turned off.</string>
@@ -313,6 +313,6 @@
     <string name="settings_icon_style_auto_detected">Automatic — detected: %1$s</string>
     <string name="settings_icon_style_preview">Preview: %1$s</string>
     <string name="settings_icon_style_branded_note">The Silent Guard profiles keep their own icon in every style.</string>
-    <string name="settings_msg_icon_style_applied">Icon style: %1$s. The launcher may take a moment to update.</string>
+    <string name="settings_msg_icon_style_applied">Icon style: %1$s. The new icon appears when you leave the app.</string>
     <string name="settings_msg_icon_style_failed">Could not change the icon style. Please try again.</string>
 </resources>

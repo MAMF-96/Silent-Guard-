@@ -284,13 +284,30 @@ class MainActivity : ComponentActivity() {
         if (::storageRepository.isInitialized) {
             val repo = storageRepository
             // Recent share/export copies survive: the receiving app may still be reading them.
-            Thread { try { repo.clearPlaintextCache(keepRecentShares = true) } catch (_: Exception) {} }.start()
+            val appContext = applicationContext
+            val leaving = !isChangingConfigurations
+            Thread {
+                try { repo.clearPlaintextCache(keepRecentShares = true) } catch (_: Exception) {}
+                // After the cache is cleared: publishing a pending icon change ends the process.
+                if (leaving) {
+                    IconSwitchManager.commitPendingLauncherRefresh(appContext, isCaptureRunning())
+                }
+            }.start()
         }
         if (!isFinishing) {
             wasInBackground = true
             // No-op unless shake detection is enabled and the service is not running yet.
             HardwareTriggerService.start(applicationContext)
         }
+    }
+
+    private fun isCaptureRunning(): Boolean {
+        val video = com.example.recording.RecordingSessionController.recordingState.value
+        val videoBusy = video is com.example.recording.RecordingState.Active ||
+            video is com.example.recording.RecordingState.Starting ||
+            video is com.example.recording.RecordingState.Stopping ||
+            video is com.example.recording.RecordingState.Saving
+        return videoBusy || com.example.audio.EmergencyAudioRecordingController.isRecording.value
     }
 
     override fun onResume() {

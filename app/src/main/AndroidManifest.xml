@@ -55,6 +55,14 @@
             </intent-filter>
         </activity>
 
+        <!-- Never shown in the launcher (no intent filter). Flipped to make the system
+             announce pending launcher icon changes; see IconSwitchManager. -->
+        <activity-alias
+            android:name="com.example.LauncherRefresh"
+            android:enabled="false"
+            android:exported="false"
+            android:targetActivity=".MainActivity" />
+
         <!-- 1. Default Profile Alias -->
         <activity-alias
             android:name=".AliasDefault"

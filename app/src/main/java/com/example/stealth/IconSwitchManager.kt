@@ -54,6 +54,7 @@ class IconSwitchManager(
 
             // Persist new selection
             preferencesRepository.setActiveLauncherAlias(targetAlias.aliasName)
+            markLauncherRefreshPending(context)
             Log.i(TAG, "Activated launcher alias ${targetAlias.aliasName} ($targetClass)")
             Result.success(Unit)
         } catch (e: Exception) {
@@ -120,6 +121,50 @@ class IconSwitchManager(
         return switchAlias(targetAlias)
     }
 
+    companion object {
+        private const val TAG = "IconSwitchManager"
+        private const val MAIN_ACTIVITY = "com.example.MainActivity"
+        private const val REFRESH_PREFS = "launcher_refresh"
+        private const val KEY_PENDING = "pending"
+        private const val REFRESH_COMPONENT = "com.example.LauncherRefresh"
+
+        /** Records that the launcher has not been told about the latest icon change yet. */
+        fun markLauncherRefreshPending(context: Context) {
+            context.getSharedPreferences(REFRESH_PREFS, Context.MODE_PRIVATE)
+                .edit().putBoolean(KEY_PENDING, true).apply()
+        }
+
+        /**
+         * Android holds back launcher updates for components changed with DONT_KILL_APP while
+         * the app runs, so a new disguise icon may not appear. Call when the user has left the
+         * app: if a change is pending, flips a hidden, launcher-less alias WITHOUT
+         * DONT_KILL_APP, which makes the system announce every pending change now (and end
+         * the app's process). Skipped while a capture is running, since that would stop it.
+         */
+        fun commitPendingLauncherRefresh(context: Context, captureRunning: Boolean): Boolean {
+            val prefs = context.getSharedPreferences(REFRESH_PREFS, Context.MODE_PRIVATE)
+            if (!prefs.getBoolean(KEY_PENDING, false) || captureRunning) return false
+            prefs.edit().putBoolean(KEY_PENDING, false).commit()
+            return try {
+                val pm = context.packageManager
+                val component = ComponentName(context.packageName, REFRESH_COMPONENT)
+                val next = if (pm.getComponentEnabledSetting(component) ==
+                    PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                ) {
+                    PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+                } else {
+                    PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                }
+                Log.i(TAG, "Publishing pending launcher icon change")
+                pm.setComponentEnabledSetting(component, next, 0)
+                true
+            } catch (e: RuntimeException) {
+                Log.w(TAG, "Could not publish launcher icon change", e)
+                false
+            }
+        }
+    }
+
     private fun disableAllExcept(keepClass: String) {
         for (className in allAliasComponentClassNames()) {
             if (className == keepClass) continue
@@ -155,8 +200,4 @@ class IconSwitchManager(
         }
     }
 
-    companion object {
-        private const val TAG = "IconSwitchManager"
-        private const val MAIN_ACTIVITY = "com.example.MainActivity"
-    }
 }

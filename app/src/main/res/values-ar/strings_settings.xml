@@ -261,7 +261,7 @@
     <string name="settings_msg_unavailable">هذا الإعداد غير متاح.</string>
     <string name="settings_msg_unlock_to_change">افتح القفل برمزك الرئيسي لتغيير هذا الإعداد.</string>
     <string name="settings_msg_save_failed">تعذّر حفظ الإعداد. حاول مرة أخرى.</string>
-    <string name="settings_msg_profile_applied">تم تطبيق التمويه: يظهر التطبيق الآن باسم «%1$s».</string>
+    <string name="settings_msg_profile_applied">تم تطبيق التمويه: يظهر التطبيق الآن باسم «%1$s». تظهر الأيقونة الجديدة عند الخروج من التطبيق.</string>
     <string name="settings_msg_profile_updated">تم حفظ اسم التمويه: %1$s</string>
     <string name="settings_msg_shortcut_pinned">تمت إضافة الاختصار «%1$s» إلى الشاشة الرئيسية.</string>
     <string name="settings_msg_shortcut_unsupported">هذا المشغّل لا يدعم الاختصارات المثبتة.</string>
@@ -280,7 +280,7 @@
     <string name="settings_msg_panic_set">تم حفظ رمز المسح الطارئ.</string>
     <string name="settings_msg_decoy_off">تم إيقاف رمز التمويه.</string>
     <string name="settings_msg_decoy_set">تم حفظ رمز التمويه.</string>
-    <string name="settings_msg_alias_switched">تم تغيير أيقونة التطبيق واسمه. قد يستغرق المشغّل لحظة للتحديث.</string>
+    <string name="settings_msg_alias_switched">تم تغيير أيقونة التطبيق واسمه. تظهر الأيقونة الجديدة عند الخروج من التطبيق.</string>
     <string name="settings_msg_alias_failed">تعذّر تغيير أيقونة التطبيق. حاول مرة أخرى.</string>
     <string name="settings_msg_listener_on">تم تفعيل مشغّل أزرار الصوت.</string>
     <string name="settings_msg_listener_off">تم إيقاف مشغّل أزرار الصوت.</string>
@@ -317,6 +317,6 @@
     <string name="settings_icon_style_auto_detected">تلقائي — تم اكتشاف: %1$s</string>
     <string name="settings_icon_style_preview">معاينة: %1$s</string>
     <string name="settings_icon_style_branded_note">تحتفظ ملفات Silent Guard بأيقونتها الخاصة في كل الأنماط.</string>
-    <string name="settings_msg_icon_style_applied">نمط الأيقونات: %1$s. قد يستغرق المشغّل لحظة للتحديث.</string>
+    <string name="settings_msg_icon_style_applied">نمط الأيقونات: %1$s. تظهر الأيقونة الجديدة عند الخروج من التطبيق.</string>
     <string name="settings_msg_icon_style_failed">تعذّر تغيير نمط الأيقونات. حاول مرة أخرى.</string>
 </resources>
