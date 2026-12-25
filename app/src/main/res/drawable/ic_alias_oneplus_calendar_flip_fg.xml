@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- oneplus style disguise: calendar_flip glyph -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:strokeColor="#F0283C"
+        android:strokeWidth="6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M43,32H65" />
+    <path
+        android:strokeColor="#F4F4F5"
+        android:strokeWidth="4.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M33.67 47.33C36.17 44.83 38.67 44 41.17 44C46.17 44 49.5 47 49.5 51.5S46.17 59 39.5 59C46.17 59 49.5 62 49.5 66.5S46.17 74 41.17 74C37.83 74 35.33 72.83 32.83 70.67M66.83 44C60.17 44 58.5 50.67 58.5 59S60.17 74 66.83 74S75.17 67.33 75.17 59S73.5 44 66.83 44Z" />
+</vector>

@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.util.Log
 import com.example.data.datastore.PreferencesRepository
+import kotlinx.coroutines.flow.first
 
 class IconSwitchManager(
     private val context: Context,
@@ -13,50 +14,83 @@ class IconSwitchManager(
     private val packageManager: PackageManager = context.packageManager
     private val packageName: String = context.packageName
 
+    /** Pack matching this device's brand (what "Automatic" resolves to). */
+    val detectedIconPack: IconPack by lazy { runCatching { detectDeviceIconPack() }.getOrDefault(IconPack.GENERIC) }
+
+    /** Icon pack currently selected in settings (Automatic resolved to [detectedIconPack]). */
+    suspend fun effectiveIconPack(): IconPack {
+        val preference = runCatching { preferencesRepository.userSettingsFlow.first().iconPack }.getOrNull()
+        return IconPack.resolve(preference, detectedIconPack)
+    }
+
     /**
-     * Atomically enables the requested launcher alias while disabling all others via PackageManager.
-     * Enforces that exactly one launcher activity-alias remains active in the app drawer.
+     * Enables the requested launcher profile in the selected icon pack and disables every
+     * other alias, so exactly one launcher icon stays in the app drawer.
      */
-    suspend fun switchAlias(targetAlias: LauncherAlias): Result<Unit> {
+    suspend fun switchAlias(targetAlias: LauncherAlias): Result<Unit> =
+        switchAlias(targetAlias, effectiveIconPack())
+
+    /** Like [switchAlias] with an explicit [pack]. DEFAULT and SHIELD_* ignore the pack. */
+    suspend fun switchAlias(targetAlias: LauncherAlias, pack: IconPack): Result<Unit> {
+        val targetClass = aliasComponentClassName(targetAlias, pack)
         return try {
             // 1. Ensure target activity MainActivity is always enabled
-            val mainActivityComponent = ComponentName(packageName, "com.example.MainActivity")
+            val mainActivityComponent = ComponentName(packageName, MAIN_ACTIVITY)
             packageManager.setComponentEnabledSetting(
                 mainActivityComponent,
                 PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
                 PackageManager.DONT_KILL_APP
             )
 
-            // 2. Enable target alias
-            val targetComponent = ComponentName(packageName, targetAlias.aliasClassName)
+            // 2. Enable target alias first, so the app never has zero launcher entries
             packageManager.setComponentEnabledSetting(
-                targetComponent,
+                ComponentName(packageName, targetClass),
                 PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
                 PackageManager.DONT_KILL_APP
             )
 
-            // 3. Disable all other aliases so there are NEVER duplicate icons in the app drawer
-            for (alias in LauncherAlias.entries) {
-                if (alias != targetAlias) {
-                    runCatching {
-                        val otherComponent = ComponentName(packageName, alias.aliasClassName)
-                        packageManager.setComponentEnabledSetting(
-                            otherComponent,
-                            PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-                            PackageManager.DONT_KILL_APP
-                        )
-                    }
-                }
-            }
+            // 3. Disable all other aliases (every pack) so there are NEVER duplicate icons
+            disableAllExcept(targetClass)
 
             // Persist new selection
             preferencesRepository.setActiveLauncherAlias(targetAlias.aliasName)
-            Log.i(TAG, "Successfully activated launcher alias: ${targetAlias.aliasName} (${targetAlias.aliasClassName})")
+            Log.i(TAG, "Activated launcher alias ${targetAlias.aliasName} ($targetClass)")
             Result.success(Unit)
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to switch launcher alias to ${targetAlias.aliasName}", e)
+            Log.e(TAG, "Failed to switch launcher alias to ${targetAlias.aliasName} ($targetClass)", e)
             restoreDefaultAlias()
             Result.failure(e)
+        }
+    }
+
+    /**
+     * Saves the icon style ([IconPack.AUTO_KEY] or a pack name). If a disguise type is active,
+     * its launcher icon is switched to the new pack right away; branded profiles are untouched.
+     */
+    suspend fun setIconPack(preference: String): Result<Unit> {
+        val normalized = IconPack.fromKeyOrNull(preference)?.name ?: IconPack.AUTO_KEY
+        if (!preferencesRepository.setIconPack(normalized)) {
+            return Result.failure(IllegalStateException("Could not save icon style"))
+        }
+        val active = runCatching {
+            LauncherAlias.fromKey(preferencesRepository.userSettingsFlow.first().activeLauncherAlias)
+        }.getOrDefault(LauncherAlias.DEFAULT)
+        if (!active.supportsIconPacks) return Result.success(Unit)
+        return switchAlias(active, IconPack.resolve(normalized, detectedIconPack))
+    }
+
+    /**
+     * Pack whose variant of [alias] is enabled right now in PackageManager, or null when none is
+     * (or [alias] is not a disguise type). Can differ from the setting until the user re-applies.
+     */
+    fun appliedIconPack(alias: LauncherAlias): IconPack? {
+        if (!alias.supportsIconPacks) return null
+        return IconPack.entries.firstOrNull { pack ->
+            runCatching {
+                packageManager.getComponentEnabledSetting(
+                    ComponentName(packageName, aliasComponentClassName(alias, pack))
+                ) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+            }.getOrDefault(false)
         }
     }
 
@@ -86,36 +120,36 @@ class IconSwitchManager(
         return switchAlias(targetAlias)
     }
 
+    private fun disableAllExcept(keepClass: String) {
+        for (className in allAliasComponentClassNames()) {
+            if (className == keepClass) continue
+            runCatching {
+                packageManager.setComponentEnabledSetting(
+                    ComponentName(packageName, className),
+                    PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                    PackageManager.DONT_KILL_APP
+                )
+            }
+        }
+    }
+
     private fun restoreDefaultAlias() {
         try {
-            val mainActivityComponent = ComponentName(packageName, "com.example.MainActivity")
             runCatching {
                 packageManager.setComponentEnabledSetting(
-                    mainActivityComponent,
+                    ComponentName(packageName, MAIN_ACTIVITY),
                     PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
                     PackageManager.DONT_KILL_APP
                 )
             }
-            val defaultComponent = ComponentName(packageName, LauncherAlias.DEFAULT.aliasClassName)
             runCatching {
                 packageManager.setComponentEnabledSetting(
-                    defaultComponent,
+                    ComponentName(packageName, LauncherAlias.DEFAULT.aliasClassName),
                     PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
                     PackageManager.DONT_KILL_APP
                 )
             }
-            for (alias in LauncherAlias.entries) {
-                if (alias != LauncherAlias.DEFAULT) {
-                    runCatching {
-                        val otherComponent = ComponentName(packageName, alias.aliasClassName)
-                        packageManager.setComponentEnabledSetting(
-                            otherComponent,
-                            PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-                            PackageManager.DONT_KILL_APP
-                        )
-                    }
-                }
-            }
+            disableAllExcept(LauncherAlias.DEFAULT.aliasClassName)
         } catch (e: Exception) {
             Log.e(TAG, "Catastrophic error restoring default alias", e)
         }
@@ -123,5 +157,6 @@ class IconSwitchManager(
 
     companion object {
         private const val TAG = "IconSwitchManager"
+        private const val MAIN_ACTIVITY = "com.example.MainActivity"
     }
 }

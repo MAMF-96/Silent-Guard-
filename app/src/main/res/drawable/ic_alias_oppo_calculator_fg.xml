@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- oppo style disguise: calculator glyph -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:strokeWidth="5.2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M42,29h24a13,13 0 0,1 13,13v24a13,13 0 0,1 -13,13h-24a13,13 0 0,1 -13,-13v-24a13,13 0 0,1 13,-13Z">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:type="linear"
+                android:startX="28"
+                android:startY="28"
+                android:endX="80"
+                android:endY="80"
+                android:startColor="#35D08A"
+                android:endColor="#0A9C8C" />
+        </aapt:attr>
+    </path>
+    <path
+        android:strokeWidth="4.4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M37,43H49M43,37V49M59,43H71M39,62L47,70M47,62L39,70">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:type="linear"
+                android:startX="28"
+                android:startY="28"
+                android:endX="80"
+                android:endY="80"
+                android:startColor="#35D08A"
+                android:endColor="#0A9C8C" />
+        </aapt:attr>
+    </path>
+    <path
+        android:strokeWidth="4.4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M59,62H71M59,70H71">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:type="linear"
+                android:startX="28"
+                android:startY="28"
+                android:endX="80"
+                android:endY="80"
+                android:startColor="#FFA53A"
+                android:endColor="#FF7A1A" />
+        </aapt:attr>
+    </path>
+</vector>

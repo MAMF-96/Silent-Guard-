@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- samsung style disguise: weather glyph -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillType="evenOdd"
+        android:pathData="M75.99,41.57L75.75,39.46L75.44,38.23L75.01,37.03L74.04,35.14L73.31,34.09L72.49,33.11L70.91,31.69L69.86,30.96L68.75,30.34L67.58,29.83L66.36,29.44L64.27,29.06L63,29L61.73,29.06L59.64,29.44L57.63,30.16L56.5,30.74L55.43,31.43L53.81,32.81L52.95,33.75L52.19,34.78L51.54,35.87L50.99,37.03L50.34,39.06L51.69,38.97L53.45,39L55.23,39.2L56.54,39.46L58.24,39.95L59.9,40.6L61.53,41.43L62.66,42.14L64.08,43.2L65.41,44.39L66.32,45.37L67.43,46.77L68.39,48.25L69.02,49.43L69.73,51.07L70.27,52.77L71.57,51.77L72.77,50.57L73.81,49.22L74.66,47.75L75.31,46.18L75.75,44.54L75.94,43.27Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="63"
+                android:startY="29"
+                android:endX="63"
+                android:endY="55"
+                android:startColor="#FFE57A"
+                android:endColor="#FFB72B" />
+        </aapt:attr>
+    </path>
+    <path
+        android:fillType="evenOdd"
+        android:pathData="M26.72,67.79L26.49,69.54L26.54,70.85L26.99,72.52L27.62,73.71L28.76,75L29.85,75.79L31.45,76.45L32.78,76.67L68.81,76.62L70.07,76.33L70.91,75.98L72.02,75.28L72.96,74.4L73.73,73.33L74.13,72.52L74.51,71.29L74.63,70.38L74.62,69.51L74.49,68.46L74.63,66.94L74.59,65.6L74.29,63.98L73.74,62.45L72.76,60.73L71.46,59.25L70.15,58.21L68.35,57.25L68.02,56.96L67.89,56.63L67.51,54.09L66.91,52.11L66.06,50.24L64.68,48.1L63.69,46.93L62.57,45.85L60.96,44.61L59.62,43.81L57.77,42.97L56.31,42.5L54.8,42.17L53.26,41.99L50.7,42.04L48.17,42.5L45.76,43.36L43.53,44.6L41.52,46.2L40.45,47.31L39.49,48.51L38.17,50.71L37.56,52.12L37.04,53.78L36.79,54.15L36.39,54.35L34.42,54.76L32.73,55.43L31.16,56.37L29.77,57.56L28.8,58.66L27.98,59.87L27.48,60.86L26.96,62.24L26.63,63.65L26.49,65.11L26.53,66.57Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="54"
+                android:startY="45"
+                android:endX="54"
+                android:endY="77"
+                android:startColor="#FFFFFF"
+                android:endColor="#E3EEFF" />
+        </aapt:attr>
+    </path>
+</vector>

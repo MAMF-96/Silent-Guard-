@@ -302,4 +302,21 @@
         <item quantity="many">%1$d دقيقة</item>
         <item quantity="other">%1$d دقيقة</item>
     </plurals>
+    <!-- Disguise icon style (brand icon packs) -->
+    <string name="icon_pack_generic">كلاسيكي</string>
+    <string name="icon_pack_samsung">Samsung (One UI)</string>
+    <string name="icon_pack_xiaomi">Xiaomi (HyperOS)</string>
+    <string name="icon_pack_oppo">OPPO / realme (ColorOS)</string>
+    <string name="icon_pack_oneplus">OnePlus (OxygenOS)</string>
+    <string name="icon_pack_vivo">vivo / iQOO (OriginOS)</string>
+    <string name="icon_pack_pixel">Pixel / أندرويد الأصلي</string>
+    <string name="icon_pack_huawei">Huawei / Honor (EMUI)</string>
+    <string name="settings_icon_style_header">نمط الأيقونات</string>
+    <string name="settings_icon_style_desc">تُرسم أيقونات التمويه لتشبه التطبيقات المدمجة في هاتفك. الوضع التلقائي يستخدم نمط الشركة المصنّعة لهذا الجهاز؛ اختر نمطًا آخر إذا كان مشغّلك يبدو مختلفًا.</string>
+    <string name="settings_icon_style_auto">تلقائي</string>
+    <string name="settings_icon_style_auto_detected">تلقائي — تم اكتشاف: %1$s</string>
+    <string name="settings_icon_style_preview">معاينة: %1$s</string>
+    <string name="settings_icon_style_branded_note">تحتفظ ملفات Silent Guard بأيقونتها الخاصة في كل الأنماط.</string>
+    <string name="settings_msg_icon_style_applied">نمط الأيقونات: %1$s. قد يستغرق المشغّل لحظة للتحديث.</string>
+    <string name="settings_msg_icon_style_failed">تعذّر تغيير نمط الأيقونات. حاول مرة أخرى.</string>
 </resources>

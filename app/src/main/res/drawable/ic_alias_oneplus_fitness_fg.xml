@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- oneplus style disguise: fitness glyph -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:strokeColor="#F0283C"
+        android:strokeWidth="4.2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M54,77C41,69 28,58 28,45C28,37 34,31 41.5,31C47,31 51.5,34 54,39C56.5,34 61,31 66.5,31C74,31 80,37 80,45C80,58 67,69 54,77Z" />
+    <path
+        android:strokeColor="#F4F4F5"
+        android:strokeWidth="3.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M37,53H45L50,44L58,62L63,53H71" />
+</vector>

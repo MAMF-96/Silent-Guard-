@@ -61,6 +61,8 @@ data class UserSettings(
     val activeLauncherAlias: String = "DEFAULT",
     val doublePressIntervalMs: Long = 500L,
     val customMaskName: String = "",
+    /** Disguise icon style: "AUTO" (follow device brand) or an IconPack name. */
+    val iconPack: String = "AUTO",
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
     val accentTheme: AppAccentTheme = AppAccentTheme.CYAN,
 
@@ -138,6 +140,7 @@ class PreferencesRepository(val context: Context) {
         val ACTIVE_ALIAS = stringPreferencesKey("active_launcher_alias")
         val DOUBLE_PRESS_INTERVAL = longPreferencesKey("double_press_interval_ms")
         val CUSTOM_MASK_NAME = stringPreferencesKey("custom_mask_name")
+        val ICON_PACK = stringPreferencesKey("launcher_icon_pack")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val ACCENT_THEME = stringPreferencesKey("accent_theme")
 
@@ -241,6 +244,7 @@ class PreferencesRepository(val context: Context) {
         activeLauncherAlias = preferences[Keys.ACTIVE_ALIAS] ?: "DEFAULT",
         doublePressIntervalMs = preferences[Keys.DOUBLE_PRESS_INTERVAL] ?: 500L,
         customMaskName = preferences[Keys.CUSTOM_MASK_NAME] ?: "",
+        iconPack = preferences[Keys.ICON_PACK] ?: "AUTO",
         themeMode = enumOrDefault(preferences, Keys.THEME_MODE, AppThemeMode.SYSTEM),
         accentTheme = enumOrDefault(preferences, Keys.ACCENT_THEME, AppAccentTheme.CYAN),
         hardwareTriggerServiceEnabled = preferences[Keys.HARDWARE_TRIGGER_SERVICE_ENABLED] ?: false,
@@ -302,6 +306,9 @@ class PreferencesRepository(val context: Context) {
     suspend fun setPreferredLens(lens: String): Boolean = write { it[Keys.PREFERRED_LENS] = lens }
 
     suspend fun setActiveLauncherAlias(aliasKey: String): Boolean = write { it[Keys.ACTIVE_ALIAS] = aliasKey }
+
+    /** "AUTO" or an IconPack name. */
+    suspend fun setIconPack(packKey: String): Boolean = write { it[Keys.ICON_PACK] = packKey }
 
     suspend fun setDoublePressInterval(intervalMs: Long): Boolean = write { it[Keys.DOUBLE_PRESS_INTERVAL] = intervalMs }
 

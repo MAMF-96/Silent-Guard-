@@ -46,6 +46,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -54,6 +55,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.R
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import com.example.stealth.IconPack
+import com.example.stealth.iconPackLayers
 import com.example.stealth.CustomShortcutManager
 import com.example.stealth.LauncherAlias
 
@@ -212,10 +226,36 @@ private fun rememberSafeDrawablePainter(iconRes: Int): Painter? {
     }
 }
 
-/** Alias icon; decorative (the label next to it names the profile). */
+/**
+ * Alias icon in [pack]; decorative (the label next to it names the profile). Brand packs are
+ * drawn as their two adaptive layers (painterResource cannot load adaptive mipmaps), scaled so
+ * the visible area matches what a launcher mask shows.
+ */
 @Composable
-internal fun SafeAliasIcon(alias: LauncherAlias?, modifier: Modifier = Modifier) {
+internal fun SafeAliasIcon(alias: LauncherAlias?, modifier: Modifier = Modifier, pack: IconPack = IconPack.GENERIC) {
     val scheme = MaterialTheme.colorScheme
+    val layers = if (alias != null) iconPackLayers(alias, pack) else null
+    if (layers != null) {
+        Box(
+            modifier = modifier
+                .clip(RoundedCornerShape(12.dp))
+                .border(1.dp, scheme.outline.copy(alpha = 0.5f), RoundedCornerShape(12.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Image(
+                painter = painterResource(layers.background),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize().scale(ADAPTIVE_VISIBLE_SCALE)
+            )
+            Image(
+                painter = painterResource(layers.foreground),
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize().scale(ADAPTIVE_VISIBLE_SCALE)
+            )
+        }
+        return
+    }
     val painter = rememberSafeDrawablePainter(alias?.iconRes ?: 0)
     Box(
         modifier = modifier
@@ -229,6 +269,76 @@ internal fun SafeAliasIcon(alias: LauncherAlias?, modifier: Modifier = Modifier)
         } else {
             Icon(Icons.Filled.Shield, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(24.dp))
         }
+    }
+}
+
+/** Adaptive layers are 108dp with ~72dp visible after the launcher mask. */
+private const val ADAPTIVE_VISIBLE_SCALE = 1.4f
+
+/** Disguise types shown in the icon-style preview strip. */
+private val PreviewAliases = listOf(
+    LauncherAlias.CALCULATOR,
+    LauncherAlias.NOTES,
+    LauncherAlias.WEATHER,
+    LauncherAlias.CLOCK,
+    LauncherAlias.CALENDAR,
+    LauncherAlias.FILES
+)
+
+/**
+ * Icon style picker: "Automatic — detected: <brand>" plus a manual choice for every pack,
+ * and a preview strip of the effective pack.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun IconStyleCard(
+    preference: String,
+    detected: IconPack,
+    onSelect: (String) -> Unit
+) {
+    val manual = IconPack.fromKeyOrNull(preference)
+    val effective = manual ?: detected
+    val effectiveLabel = stringResource(effective.labelRes)
+    SettingsCard(modifier = Modifier.testTag("icon_style_card")) {
+        HelpText(stringResource(R.string.settings_icon_style_desc))
+        Column(modifier = Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            RadioOptionRow(
+                title = stringResource(R.string.settings_icon_style_auto_detected, stringResource(detected.labelRes)),
+                description = null,
+                selected = manual == null,
+                onClick = { onSelect(IconPack.AUTO_KEY) },
+                testTag = "icon_style_auto"
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                IconPack.entries.forEach { pack ->
+                    ChoiceChip(
+                        label = stringResource(pack.labelRes),
+                        selected = manual == pack,
+                        onClick = { onSelect(pack.name) },
+                        testTag = "icon_style_${pack.name.lowercase()}"
+                    )
+                }
+            }
+        }
+        SettingLabel(stringResource(R.string.settings_icon_style_preview, effectiveLabel))
+        AnimatedContent(
+            targetState = effective,
+            transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(160)) },
+            label = "icon_style_preview"
+        ) { pack ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clearAndSetSemantics {} // decorative; the label above names the style
+                    .testTag("icon_style_preview"),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                PreviewAliases.forEach { alias ->
+                    SafeAliasIcon(alias, Modifier.size(40.dp), pack)
+                }
+            }
+        }
+        HelpText(stringResource(R.string.settings_icon_style_branded_note))
     }
 }
 

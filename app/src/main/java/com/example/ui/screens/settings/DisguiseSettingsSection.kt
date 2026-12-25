@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Widgets
@@ -51,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.security.AppSecurityManager
 import com.example.stealth.CustomShortcutManager
+import com.example.stealth.IconPack
 import com.example.stealth.LauncherAlias
 import com.example.ui.theme.semantic
 import com.example.ui.viewmodel.SettingsViewModel
@@ -65,6 +67,13 @@ internal fun DisguiseSettingsSection(viewModel: SettingsViewModel) {
     val settings by viewModel.userSettings.collectAsState()
     val pinConfigured by AppSecurityManager.pinConfiguredState.collectAsState()
     val currentAlias = LauncherAlias.fromKey(settings.activeLauncherAlias)
+    val detectedPack = remember { viewModel.detectedIconPack }
+    val effectivePack = IconPack.resolve(settings.iconPack, detectedPack)
+    // The pack whose launcher icon is really enabled (an older disguise keeps its style until re-applied).
+    var appliedPack by remember { mutableStateOf<IconPack?>(null) }
+    LaunchedEffect(settings.activeLauncherAlias, settings.iconPack) {
+        appliedPack = withContext(Dispatchers.IO) { viewModel.appliedIconPack(currentAlias) }
+    }
 
     var customName by remember(settings.customMaskName) { mutableStateOf(settings.customMaskName) }
     var selectedBaseAlias by remember(settings.activeLauncherAlias) { mutableStateOf(currentAlias) }
@@ -138,7 +147,7 @@ internal fun DisguiseSettingsSection(viewModel: SettingsViewModel) {
                         modifier = Modifier.size(52.dp).clip(RoundedCornerShape(12.dp))
                     )
                 } else {
-                    SafeAliasIcon(currentAlias, Modifier.size(52.dp))
+                    SafeAliasIcon(currentAlias, Modifier.size(52.dp), appliedPack ?: effectivePack)
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -155,6 +164,13 @@ internal fun DisguiseSettingsSection(viewModel: SettingsViewModel) {
                 }
             }
         }
+
+        SettingsGroupHeader(Icons.Filled.Palette, stringResource(R.string.settings_icon_style_header))
+        IconStyleCard(
+            preference = settings.iconPack,
+            detected = detectedPack,
+            onSelect = { viewModel.setIconPack(it) }
+        )
 
         SettingsGroupHeader(Icons.Filled.Tune, stringResource(R.string.settings_custom_profile_header))
         SettingsCard {
@@ -211,7 +227,7 @@ internal fun DisguiseSettingsSection(viewModel: SettingsViewModel) {
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        SafeAliasIcon(alias, Modifier.size(28.dp))
+                        SafeAliasIcon(alias, Modifier.size(28.dp), effectivePack)
                         Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
                     }
                 }
@@ -260,6 +276,7 @@ internal fun DisguiseSettingsSection(viewModel: SettingsViewModel) {
             LauncherAlias.entries.forEach { alias ->
                 AliasProfileRow(
                     alias = alias,
+                    pack = effectivePack,
                     isActive = alias == currentAlias,
                     onSelect = { viewModel.switchLauncherAlias(alias) }
                 )
@@ -269,7 +286,7 @@ internal fun DisguiseSettingsSection(viewModel: SettingsViewModel) {
 }
 
 @Composable
-private fun AliasProfileRow(alias: LauncherAlias, isActive: Boolean, onSelect: () -> Unit) {
+private fun AliasProfileRow(alias: LauncherAlias, pack: IconPack, isActive: Boolean, onSelect: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     Row(
         modifier = Modifier
@@ -284,7 +301,7 @@ private fun AliasProfileRow(alias: LauncherAlias, isActive: Boolean, onSelect: (
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        SafeAliasIcon(alias, Modifier.size(44.dp))
+        SafeAliasIcon(alias, Modifier.size(44.dp), pack)
         Column(modifier = Modifier.weight(1f)) {
             Text(aliasLabel(alias), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
             if (isActive) HelpText(stringResource(R.string.settings_profile_current))

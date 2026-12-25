@@ -298,4 +298,21 @@
         <item quantity="one">%1$d min</item>
         <item quantity="other">%1$d min</item>
     </plurals>
+    <!-- Disguise icon style (brand icon packs) -->
+    <string name="icon_pack_generic">Classic</string>
+    <string name="icon_pack_samsung">Samsung (One UI)</string>
+    <string name="icon_pack_xiaomi">Xiaomi (HyperOS)</string>
+    <string name="icon_pack_oppo">OPPO / realme (ColorOS)</string>
+    <string name="icon_pack_oneplus">OnePlus (OxygenOS)</string>
+    <string name="icon_pack_vivo">vivo / iQOO (OriginOS)</string>
+    <string name="icon_pack_pixel">Pixel / stock Android</string>
+    <string name="icon_pack_huawei">Huawei / Honor (EMUI)</string>
+    <string name="settings_icon_style_header">Icon style</string>
+    <string name="settings_icon_style_desc">Disguise icons are drawn to look like the built-in apps on your phone. Automatic uses the style of this device\'s brand; pick another style if your launcher looks different.</string>
+    <string name="settings_icon_style_auto">Automatic</string>
+    <string name="settings_icon_style_auto_detected">Automatic — detected: %1$s</string>
+    <string name="settings_icon_style_preview">Preview: %1$s</string>
+    <string name="settings_icon_style_branded_note">The Silent Guard profiles keep their own icon in every style.</string>
+    <string name="settings_msg_icon_style_applied">Icon style: %1$s. The launcher may take a moment to update.</string>
+    <string name="settings_msg_icon_style_failed">Could not change the icon style. Please try again.</string>
 </resources>

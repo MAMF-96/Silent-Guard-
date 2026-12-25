@@ -104,6 +104,50 @@ object CustomShortcutManager {
         return pinShortcutWithBitmap(context, customName, bitmap)
     }
 
+    /**
+     * Full-bleed adaptive-icon bitmap (background then foreground layer) of [alias] in [pack],
+     * for [Icon.createWithAdaptiveBitmap]. Returns null for GENERIC / non-disguise profiles.
+     */
+    fun createPackAdaptiveBitmap(
+        context: Context,
+        alias: LauncherAlias,
+        pack: IconPack,
+        sizePx: Int = 216
+    ): Bitmap? {
+        val layers = iconPackLayers(alias, pack) ?: return null
+        return try {
+            val background = ContextCompat.getDrawable(context, layers.background) ?: return null
+            val foreground = ContextCompat.getDrawable(context, layers.foreground) ?: return null
+            val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bitmap)
+            background.setBounds(0, 0, sizePx, sizePx)
+            background.draw(canvas)
+            foreground.setBounds(0, 0, sizePx, sizePx)
+            foreground.draw(canvas)
+            bitmap
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /**
+     * Pins a launcher shortcut named [customName] that uses [alias]'s icon in [pack]
+     * (falls back to the classic icon for GENERIC and the branded profiles).
+     */
+    fun pinAliasShortcut(
+        context: Context,
+        customName: String,
+        alias: LauncherAlias,
+        pack: IconPack
+    ): Boolean {
+        val adaptive = createPackAdaptiveBitmap(context, alias, pack)
+        if (adaptive != null) {
+            return pinShortcutWithIcon(context, customName, Icon.createWithAdaptiveBitmap(adaptive))
+        }
+        val classic = getCachedDrawableBitmap(context, alias.iconRes) ?: return false
+        return pinShortcutWithBitmap(context, customName, classic)
+    }
+
     fun createCustomImageShortcutBitmap(
         sourceBitmap: Bitmap,
         sizePx: Int = 192
@@ -148,13 +192,18 @@ object CustomShortcutManager {
         context: Context,
         customName: String,
         bitmap: Bitmap
+    ): Boolean = pinShortcutWithIcon(context, customName, Icon.createWithBitmap(bitmap))
+
+    private fun pinShortcutWithIcon(
+        context: Context,
+        customName: String,
+        icon: Icon
     ): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val shortcutManager = context.getSystemService(ShortcutManager::class.java) ?: return false
             if (!shortcutManager.isRequestPinShortcutSupported) return false
 
             val finalName = customName.trim().ifBlank { "Silent Guard" }
-            val icon = Icon.createWithBitmap(bitmap)
 
             val intent = Intent(context, MainActivity::class.java).apply {
                 action = Intent.ACTION_MAIN

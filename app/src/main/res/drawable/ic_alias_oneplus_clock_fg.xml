@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- oneplus style disguise: clock glyph -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:strokeColor="#A9ABB2"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M54,31L54,25M67,31.48L68.5,28.89M76.52,41L79.11,39.5M77,54L83,54M76.52,67L79.11,68.5M67,76.52L68.5,79.11M54,77L54,83M41,76.52L39.5,79.11M31.48,67L28.89,68.5M31,54L25,54M31.48,41L28.89,39.5M41,31.48L39.5,28.89" />
+    <path
+        android:strokeColor="#F4F4F5"
+        android:strokeWidth="4.4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M54,54L43,47M54,54L66,40" />
+    <path
+        android:strokeColor="#F0283C"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M50,48L63,70" />
+    <path
+        android:fillColor="#F0283C"
+        android:pathData="M50.4,54a3.6,3.6 0 1,0 7.2,0a3.6,3.6 0 1,0 -7.2,0Z" />
+</vector>

@@ -252,6 +252,1021 @@
             </intent-filter>
         </activity-alias>
 
+        <!-- Icon pack: Samsung One UI (disabled until chosen in Settings > Disguise) -->
+        <activity-alias
+            android:name=".AliasSamsungCalculator"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_samsung_calculator"
+            android:roundIcon="@mipmap/ic_alias_samsung_calculator"
+            android:label="@string/alias_calculator_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasSamsungNotes"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_samsung_notes"
+            android:roundIcon="@mipmap/ic_alias_samsung_notes"
+            android:label="@string/alias_notes_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasSamsungWeather"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_samsung_weather"
+            android:roundIcon="@mipmap/ic_alias_samsung_weather"
+            android:label="@string/alias_weather_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasSamsungSettings"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_samsung_settings"
+            android:roundIcon="@mipmap/ic_alias_samsung_settings"
+            android:label="@string/alias_settings_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasSamsungFiles"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_samsung_files"
+            android:roundIcon="@mipmap/ic_alias_samsung_files"
+            android:label="@string/alias_files_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasSamsungFitness"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_samsung_fitness"
+            android:roundIcon="@mipmap/ic_alias_samsung_fitness"
+            android:label="@string/alias_fitness_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasSamsungTasks"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_samsung_tasks"
+            android:roundIcon="@mipmap/ic_alias_samsung_tasks"
+            android:label="@string/alias_tasks_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasSamsungAudio"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_samsung_audio"
+            android:roundIcon="@mipmap/ic_alias_samsung_audio"
+            android:label="@string/alias_audio_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasSamsungClock"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_samsung_clock"
+            android:roundIcon="@mipmap/ic_alias_samsung_clock"
+            android:label="@string/alias_clock_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasSamsungCalendar"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_samsung_calendar"
+            android:roundIcon="@mipmap/ic_alias_samsung_calendar"
+            android:label="@string/alias_calendar_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasSamsungCalendarFlip"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_samsung_calendar_flip"
+            android:roundIcon="@mipmap/ic_alias_samsung_calendar_flip"
+            android:label="@string/alias_calendar_agenda_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- Icon pack: Xiaomi HyperOS (disabled until chosen in Settings > Disguise) -->
+        <activity-alias
+            android:name=".AliasXiaomiCalculator"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_xiaomi_calculator"
+            android:roundIcon="@mipmap/ic_alias_xiaomi_calculator"
+            android:label="@string/alias_calculator_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasXiaomiNotes"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_xiaomi_notes"
+            android:roundIcon="@mipmap/ic_alias_xiaomi_notes"
+            android:label="@string/alias_notes_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasXiaomiWeather"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_xiaomi_weather"
+            android:roundIcon="@mipmap/ic_alias_xiaomi_weather"
+            android:label="@string/alias_weather_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasXiaomiSettings"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_xiaomi_settings"
+            android:roundIcon="@mipmap/ic_alias_xiaomi_settings"
+            android:label="@string/alias_settings_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasXiaomiFiles"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_xiaomi_files"
+            android:roundIcon="@mipmap/ic_alias_xiaomi_files"
+            android:label="@string/alias_files_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasXiaomiFitness"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_xiaomi_fitness"
+            android:roundIcon="@mipmap/ic_alias_xiaomi_fitness"
+            android:label="@string/alias_fitness_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasXiaomiTasks"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_xiaomi_tasks"
+            android:roundIcon="@mipmap/ic_alias_xiaomi_tasks"
+            android:label="@string/alias_tasks_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasXiaomiAudio"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_xiaomi_audio"
+            android:roundIcon="@mipmap/ic_alias_xiaomi_audio"
+            android:label="@string/alias_audio_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasXiaomiClock"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_xiaomi_clock"
+            android:roundIcon="@mipmap/ic_alias_xiaomi_clock"
+            android:label="@string/alias_clock_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasXiaomiCalendar"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_xiaomi_calendar"
+            android:roundIcon="@mipmap/ic_alias_xiaomi_calendar"
+            android:label="@string/alias_calendar_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasXiaomiCalendarFlip"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_xiaomi_calendar_flip"
+            android:roundIcon="@mipmap/ic_alias_xiaomi_calendar_flip"
+            android:label="@string/alias_calendar_agenda_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- Icon pack: OPPO ColorOS (disabled until chosen in Settings > Disguise) -->
+        <activity-alias
+            android:name=".AliasOppoCalculator"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_oppo_calculator"
+            android:roundIcon="@mipmap/ic_alias_oppo_calculator"
+            android:label="@string/alias_calculator_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasOppoNotes"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_oppo_notes"
+            android:roundIcon="@mipmap/ic_alias_oppo_notes"
+            android:label="@string/alias_notes_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasOppoWeather"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_oppo_weather"
+            android:roundIcon="@mipmap/ic_alias_oppo_weather"
+            android:label="@string/alias_weather_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasOppoSettings"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_oppo_settings"
+            android:roundIcon="@mipmap/ic_alias_oppo_settings"
+            android:label="@string/alias_settings_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasOppoFiles"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_oppo_files"
+            android:roundIcon="@mipmap/ic_alias_oppo_files"
+            android:label="@string/alias_files_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasOppoFitness"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_oppo_fitness"
+            android:roundIcon="@mipmap/ic_alias_oppo_fitness"
+            android:label="@string/alias_fitness_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasOppoTasks"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_oppo_tasks"
+            android:roundIcon="@mipmap/ic_alias_oppo_tasks"
+            android:label="@string/alias_tasks_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasOppoAudio"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_oppo_audio"
+            android:roundIcon="@mipmap/ic_alias_oppo_audio"
+            android:label="@string/alias_audio_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasOppoClock"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_oppo_clock"
+            android:roundIcon="@mipmap/ic_alias_oppo_clock"
+            android:label="@string/alias_clock_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasOppoCalendar"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_oppo_calendar"
+            android:roundIcon="@mipmap/ic_alias_oppo_calendar"
+            android:label="@string/alias_calendar_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasOppoCalendarFlip"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_oppo_calendar_flip"
+            android:roundIcon="@mipmap/ic_alias_oppo_calendar_flip"
+            android:label="@string/alias_calendar_agenda_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- Icon pack: OnePlus OxygenOS (disabled until chosen in Settings > Disguise) -->
+        <activity-alias
+            android:name=".AliasOneplusCalculator"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_oneplus_calculator"
+            android:roundIcon="@mipmap/ic_alias_oneplus_calculator"
+            android:label="@string/alias_calculator_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasOneplusNotes"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_oneplus_notes"
+            android:roundIcon="@mipmap/ic_alias_oneplus_notes"
+            android:label="@string/alias_notes_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasOneplusWeather"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_oneplus_weather"
+            android:roundIcon="@mipmap/ic_alias_oneplus_weather"
+            android:label="@string/alias_weather_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasOneplusSettings"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_oneplus_settings"
+            android:roundIcon="@mipmap/ic_alias_oneplus_settings"
+            android:label="@string/alias_settings_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasOneplusFiles"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_oneplus_files"
+            android:roundIcon="@mipmap/ic_alias_oneplus_files"
+            android:label="@string/alias_files_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasOneplusFitness"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_oneplus_fitness"
+            android:roundIcon="@mipmap/ic_alias_oneplus_fitness"
+            android:label="@string/alias_fitness_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasOneplusTasks"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_oneplus_tasks"
+            android:roundIcon="@mipmap/ic_alias_oneplus_tasks"
+            android:label="@string/alias_tasks_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasOneplusAudio"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_oneplus_audio"
+            android:roundIcon="@mipmap/ic_alias_oneplus_audio"
+            android:label="@string/alias_audio_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasOneplusClock"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_oneplus_clock"
+            android:roundIcon="@mipmap/ic_alias_oneplus_clock"
+            android:label="@string/alias_clock_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasOneplusCalendar"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_oneplus_calendar"
+            android:roundIcon="@mipmap/ic_alias_oneplus_calendar"
+            android:label="@string/alias_calendar_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasOneplusCalendarFlip"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_oneplus_calendar_flip"
+            android:roundIcon="@mipmap/ic_alias_oneplus_calendar_flip"
+            android:label="@string/alias_calendar_agenda_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- Icon pack: vivo OriginOS (disabled until chosen in Settings > Disguise) -->
+        <activity-alias
+            android:name=".AliasVivoCalculator"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_vivo_calculator"
+            android:roundIcon="@mipmap/ic_alias_vivo_calculator"
+            android:label="@string/alias_calculator_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasVivoNotes"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_vivo_notes"
+            android:roundIcon="@mipmap/ic_alias_vivo_notes"
+            android:label="@string/alias_notes_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasVivoWeather"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_vivo_weather"
+            android:roundIcon="@mipmap/ic_alias_vivo_weather"
+            android:label="@string/alias_weather_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasVivoSettings"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_vivo_settings"
+            android:roundIcon="@mipmap/ic_alias_vivo_settings"
+            android:label="@string/alias_settings_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasVivoFiles"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_vivo_files"
+            android:roundIcon="@mipmap/ic_alias_vivo_files"
+            android:label="@string/alias_files_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasVivoFitness"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_vivo_fitness"
+            android:roundIcon="@mipmap/ic_alias_vivo_fitness"
+            android:label="@string/alias_fitness_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasVivoTasks"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_vivo_tasks"
+            android:roundIcon="@mipmap/ic_alias_vivo_tasks"
+            android:label="@string/alias_tasks_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasVivoAudio"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_vivo_audio"
+            android:roundIcon="@mipmap/ic_alias_vivo_audio"
+            android:label="@string/alias_audio_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasVivoClock"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_vivo_clock"
+            android:roundIcon="@mipmap/ic_alias_vivo_clock"
+            android:label="@string/alias_clock_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasVivoCalendar"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_vivo_calendar"
+            android:roundIcon="@mipmap/ic_alias_vivo_calendar"
+            android:label="@string/alias_calendar_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasVivoCalendarFlip"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_vivo_calendar_flip"
+            android:roundIcon="@mipmap/ic_alias_vivo_calendar_flip"
+            android:label="@string/alias_calendar_agenda_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- Icon pack: Pixel / stock Android (disabled until chosen in Settings > Disguise) -->
+        <activity-alias
+            android:name=".AliasPixelCalculator"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_pixel_calculator"
+            android:roundIcon="@mipmap/ic_alias_pixel_calculator"
+            android:label="@string/alias_calculator_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasPixelNotes"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_pixel_notes"
+            android:roundIcon="@mipmap/ic_alias_pixel_notes"
+            android:label="@string/alias_notes_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasPixelWeather"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_pixel_weather"
+            android:roundIcon="@mipmap/ic_alias_pixel_weather"
+            android:label="@string/alias_weather_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasPixelSettings"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_pixel_settings"
+            android:roundIcon="@mipmap/ic_alias_pixel_settings"
+            android:label="@string/alias_settings_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasPixelFiles"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_pixel_files"
+            android:roundIcon="@mipmap/ic_alias_pixel_files"
+            android:label="@string/alias_files_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasPixelFitness"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_pixel_fitness"
+            android:roundIcon="@mipmap/ic_alias_pixel_fitness"
+            android:label="@string/alias_fitness_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasPixelTasks"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_pixel_tasks"
+            android:roundIcon="@mipmap/ic_alias_pixel_tasks"
+            android:label="@string/alias_tasks_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasPixelAudio"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_pixel_audio"
+            android:roundIcon="@mipmap/ic_alias_pixel_audio"
+            android:label="@string/alias_audio_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasPixelClock"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_pixel_clock"
+            android:roundIcon="@mipmap/ic_alias_pixel_clock"
+            android:label="@string/alias_clock_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasPixelCalendar"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_pixel_calendar"
+            android:roundIcon="@mipmap/ic_alias_pixel_calendar"
+            android:label="@string/alias_calendar_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasPixelCalendarFlip"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_pixel_calendar_flip"
+            android:roundIcon="@mipmap/ic_alias_pixel_calendar_flip"
+            android:label="@string/alias_calendar_agenda_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- Icon pack: Huawei EMUI (disabled until chosen in Settings > Disguise) -->
+        <activity-alias
+            android:name=".AliasHuaweiCalculator"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_huawei_calculator"
+            android:roundIcon="@mipmap/ic_alias_huawei_calculator"
+            android:label="@string/alias_calculator_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasHuaweiNotes"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_huawei_notes"
+            android:roundIcon="@mipmap/ic_alias_huawei_notes"
+            android:label="@string/alias_notes_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasHuaweiWeather"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_huawei_weather"
+            android:roundIcon="@mipmap/ic_alias_huawei_weather"
+            android:label="@string/alias_weather_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasHuaweiSettings"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_huawei_settings"
+            android:roundIcon="@mipmap/ic_alias_huawei_settings"
+            android:label="@string/alias_settings_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasHuaweiFiles"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_huawei_files"
+            android:roundIcon="@mipmap/ic_alias_huawei_files"
+            android:label="@string/alias_files_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasHuaweiFitness"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_huawei_fitness"
+            android:roundIcon="@mipmap/ic_alias_huawei_fitness"
+            android:label="@string/alias_fitness_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasHuaweiTasks"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_huawei_tasks"
+            android:roundIcon="@mipmap/ic_alias_huawei_tasks"
+            android:label="@string/alias_tasks_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasHuaweiAudio"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_huawei_audio"
+            android:roundIcon="@mipmap/ic_alias_huawei_audio"
+            android:label="@string/alias_audio_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasHuaweiClock"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_huawei_clock"
+            android:roundIcon="@mipmap/ic_alias_huawei_clock"
+            android:label="@string/alias_clock_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasHuaweiCalendar"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_huawei_calendar"
+            android:roundIcon="@mipmap/ic_alias_huawei_calendar"
+            android:label="@string/alias_calendar_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasHuaweiCalendarFlip"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_alias_huawei_calendar_flip"
+            android:roundIcon="@mipmap/ic_alias_huawei_calendar_flip"
+            android:label="@string/alias_calendar_agenda_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
         <!-- Background Safety Recording Service -->
         <service
             android:name=".service.RecordingService"

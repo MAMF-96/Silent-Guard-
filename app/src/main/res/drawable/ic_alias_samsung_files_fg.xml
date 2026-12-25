@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- samsung style disguise: files glyph -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFF0CC"
+        android:fillType="evenOdd"
+        android:pathData="M33.67,32.01L32.71,32.17L32.09,32.38L30.96,33.03L30.46,33.46L29.84,34.22L29.27,35.39L29.1,36.02L29,37L29.01,41.33L29.19,42.38L29.01,43.54L29,47.03L30.34,45.75L31.87,44.78L33.55,44.13L35.33,43.83L72,43.8L73.87,43.99L74.89,44.27L76,44.72L77.66,45.75L79,47.03L78.94,43.09L78.76,42.19L78.28,40.9L77.55,39.74L76.62,38.74L75.5,37.94L74.25,37.37L72.91,37.06L72,37L52,37L51.9,36.02L51.73,35.39L51.48,34.79L50.97,33.96L50.54,33.46L49.78,32.84L48.91,32.38L48.29,32.17L47,32Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M72,46L36,46L35.09,46.06L33.75,46.37L32.11,47.18L30.74,48.38L29.94,49.5L29.37,50.75L29.01,52.54L29.01,69.46L29.37,71.25L30.18,72.89L31.38,74.26L32.5,75.06L34.19,75.76L35.54,75.99L72,76L73.81,75.76L74.68,75.47L75.89,74.82L76.95,73.95L77.82,72.89L78.47,71.68L78.94,69.91L78.94,52.09L78.76,51.19L78.28,49.9L77.55,48.74L76.62,47.74L75.89,47.18L74.68,46.53L73.37,46.13Z" />
+</vector>

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- oneplus style disguise: files glyph -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group android:pivotX="54" android:pivotY="54" android:scaleX="0.96" android:scaleY="0.96">
+    <path
+        android:strokeColor="#F4F4F5"
+        android:strokeWidth="4.2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M29,43V70Q29,76 35,76H73Q79,76 79,70V45Q79,40 73,40H54" />
+    <path
+        android:strokeColor="#F0283C"
+        android:strokeWidth="4.2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M29,43V37Q29,32 34,32H46L54,40" />
+    </group>
+</vector>

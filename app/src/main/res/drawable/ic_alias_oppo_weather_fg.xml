@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- oppo style disguise: weather glyph -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group android:pivotX="54" android:pivotY="54" android:scaleX="0.95" android:scaleY="0.95">
+    <path
+        android:strokeWidth="5.2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M50,40C51,33 56,29 62,29C70,29 76,35 76,43C76,47 74.5,50 72,52">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:type="linear"
+                android:startX="28"
+                android:startY="28"
+                android:endX="80"
+                android:endY="80"
+                android:startColor="#FFC233"
+                android:endColor="#FF8A1F" />
+        </aapt:attr>
+    </path>
+    <path
+        android:strokeWidth="5.2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M38,77C32,77 27,72.5 27,66.5C27,61 31,56.5 36.5,56C38,49 44,45 51,45C59,45 65,50.5 66,58C71,58.5 74,62.5 74,67.5C74,73 70,77 64,77Z">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:type="linear"
+                android:startX="28"
+                android:startY="28"
+                android:endX="80"
+                android:endY="80"
+                android:startColor="#45B4FF"
+                android:endColor="#2766E8" />
+        </aapt:attr>
+    </path>
+    </group>
+</vector>

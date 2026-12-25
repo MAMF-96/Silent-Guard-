@@ -377,6 +377,42 @@ class SettingsViewModel(
         }
     }
 
+    /** Icon pack matching this device's brand; what "Automatic" uses. */
+    val detectedIconPack: com.example.stealth.IconPack
+        get() = switchLauncherAliasUseCase.detectedIconPack
+
+    /** Pack the disguise icons use for [settings] (Automatic resolved to [detectedIconPack]). */
+    fun effectiveIconPack(settings: UserSettings): com.example.stealth.IconPack =
+        com.example.stealth.IconPack.resolve(settings.iconPack, detectedIconPack)
+
+    /** [preference] is [com.example.stealth.IconPack.AUTO_KEY] or a pack name. Re-applies the active disguise in the new style. */
+    fun setIconPack(preference: String) {
+        viewModelScope.launch {
+            val result = switchLauncherAliasUseCase.setIconPack(preference)
+            _aliasSwitchMessage.value = if (result.isSuccess) {
+                val pack = com.example.stealth.IconPack.resolve(preference, detectedIconPack)
+                str(R.string.settings_msg_icon_style_applied, str(pack.labelRes))
+            } else {
+                str(R.string.settings_msg_icon_style_failed)
+            }
+        }
+    }
+
+    /** Pack of the launcher icon actually enabled for [alias] (null if none / branded profile). Binder calls: call off the main thread. */
+    fun appliedIconPack(alias: LauncherAlias): com.example.stealth.IconPack? =
+        switchLauncherAliasUseCase.appliedIconPack(alias)
+
+    /** Pins a home-screen shortcut named [name] with [alias]'s icon in the current icon style. */
+    fun pinDisguiseShortcut(context: android.content.Context, name: String, alias: LauncherAlias) {
+        val pack = effectiveIconPack(userSettings.value)
+        val success = com.example.stealth.CustomShortcutManager.pinAliasShortcut(context, name, alias, pack)
+        _aliasSwitchMessage.value = if (success) {
+            str(R.string.settings_msg_shortcut_pinned, name)
+        } else {
+            str(R.string.settings_msg_shortcut_unsupported)
+        }
+    }
+
     /** Restarts the background trigger service (fix button in Settings → Triggers). Not a settings change. */
     fun restartBackgroundService(context: android.content.Context) {
         HardwareTriggerService.start(context)
