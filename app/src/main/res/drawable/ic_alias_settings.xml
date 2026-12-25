@@ -1,50 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- System tools -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Monitor Outer Bezel (Dark Slate) -->
     <path
-        android:fillColor="#212121"
-        android:pathData="M6,6 h96 c5.5,0 10,4.5 10,10 v62 c0,5.5 -4.5,10 -10,10 H6 c-5.5,0 -10,-4.5 -10,-10 V16 c0,-5.5 4.5,-10 10,-10 z" />
-
-    <!-- Monitor Pink Screen -->
+        android:pathData="M28,0h52a28,28 0 0,1 28,28v52a28,28 0 0,1 -28,28h-52a28,28 0 0,1 -28,-28v-52a28,28 0 0,1 28,-28z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="54"
+                android:startY="0"
+                android:endX="54"
+                android:endY="108">
+                <item android:offset="0" android:color="#78858F" />
+                <item android:offset="1" android:color="#47525B" />
+            </gradient>
+        </aapt:attr>
+    </path>
     <path
-        android:fillColor="#F8BBD0"
-        android:pathData="M12,14 h84 c3.3,0 6,2.7 6,6 v48 c0,3.3 -2.7,6 -6,6 H12 c-3.3,0 -6,-2.7 -6,-6 V20 c0,-3.3 2.7,-6 6,-6 z" />
-
-    <!-- Monitor Base Stand & Pedestal -->
-    <path
-        android:fillColor="#212121"
-        android:pathData="M50,88 h8 v8 h-8 z" />
-    <path
-        android:fillColor="#212121"
-        android:pathData="M30,96 h48 c3,0 5,2 5,4 s-2,4 -5,4 H30 c-3,0 -5,-2 -5,-4 s2,-4 5,-4 z" />
-
-    <!-- Large Golden-Yellow Gear (Top-Left of Screen) -->
-    <group
-        android:pivotX="44"
-        android:pivotY="40">
-        <!-- Gear cogs & body -->
-        <path
-            android:fillColor="#FDD835"
-            android:pathData="M44,22 l3,5 l5,-1 l1,6 l5,1 l-1,5 l4,3 l-3,5 l3,4 l-4,3 l0,5 l-6,0 l-2,5 l-5,-2 l-4,4 l-5,-4 l-2,2 l-4,-3 l-2,3 l-3,-4 l-4,-1 l1,-6 l-5,-1 l-1,-5 l5,-3 l-2,-5 l5,-3 l2,-5 l5,2 l3,-5 z" />
-        <!-- Gear center hole -->
-        <path
-            android:fillColor="#F8BBD0"
-            android:pathData="M44,40 m-7,0 a7,7 0 1,0 14,0 a7,7 0 1,0 -14,0" />
-    </group>
-
-    <!-- Smaller Lime-Green Gear (Bottom-Right of Screen) -->
-    <group
-        android:pivotX="68"
-        android:pivotY="52">
-        <path
-            android:fillColor="#00E676"
-            android:pathData="M68,38 l2,4 l4,-1 l1,5 l4,1 l-1,4 l3,3 l-2,4 l2,3 l-3,3 l0,4 l-5,0 l-1,4 l-4,-1 l-3,3 l-4,-3 l-2,2 l-3,-3 l-2,2 l-2,-3 l-4,-1 l1,-4 l-4,-1 l-1,-4 l4,-2 l-1,-4 l4,-2 l2,-4 l4,1 l2,-4 z" />
-        <!-- Gear center hole -->
-        <path
-            android:fillColor="#F8BBD0"
-            android:pathData="M68,52 m-5,0 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0" />
-    </group>
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M45.24,27.4L47.17,18.65L60.83,18.65L62.76,27.4L66.61,29L74.16,24.18L83.82,33.84L79,41.39L80.6,45.24L89.35,47.17L89.35,60.83L80.6,62.76L79,66.61L83.82,74.16L74.16,83.82L66.61,79L62.76,80.6L60.83,89.35L47.17,89.35L45.24,80.6L41.39,79L33.84,83.82L24.18,74.16L29,66.61L27.4,62.76L18.65,60.83L18.65,47.17L27.4,45.24L29,41.39L24.18,33.84L33.84,24.18L41.39,29ZM42,54a12,12 0 1,0 24,0a12,12 0 1,0 -24,0z" />
 </vector>
