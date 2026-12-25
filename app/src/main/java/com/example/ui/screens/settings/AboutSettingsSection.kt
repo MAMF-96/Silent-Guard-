@@ -50,19 +50,24 @@ internal fun AboutSettingsSection(onRunSetupAgain: () -> Unit) {
     val isDecoy by com.example.security.AppSecurityManager.isDecoyMode.collectAsState()
     val screenshotsAllowed by com.example.security.ScreenshotPolicy.allowed.collectAsState()
     var versionTaps by remember { mutableIntStateOf(0) }
-    var screenshotOptionShown by rememberSaveable { mutableStateOf(false) }
+    val screenshotOptionShown by com.example.security.ScreenshotPolicy.optionVisible.collectAsState()
     var pinGate by remember { mutableStateOf<PinGateRequest?>(null) }
     val gateTitle = stringResource(R.string.settings_screenshots_pin_title)
     val gateDesc = stringResource(R.string.settings_screenshots_pin_desc)
     fun onVersionTapped() {
-        if (isDecoy || screenshotOptionShown) return
+        if (isDecoy) return
         versionTaps++
         if (versionTaps < 7) return
         versionTaps = 0
-        if (com.example.security.AppSecurityManager.hasPinConfigured(context)) {
-            pinGate = PinGateRequest(gateTitle, gateDesc) { screenshotOptionShown = true }
+        // 7 taps toggle the section: hiding needs no PIN, showing does (if a PIN is set).
+        if (screenshotOptionShown) {
+            com.example.security.ScreenshotPolicy.setOptionVisible(context, false)
+        } else if (com.example.security.AppSecurityManager.hasPinConfigured(context)) {
+            pinGate = PinGateRequest(gateTitle, gateDesc) {
+                com.example.security.ScreenshotPolicy.setOptionVisible(context, true)
+            }
         } else {
-            screenshotOptionShown = true
+            com.example.security.ScreenshotPolicy.setOptionVisible(context, true)
         }
     }
     pinGate?.let { request -> RealPinConfirmDialog(request = request, onDismiss = { pinGate = null }) }
@@ -173,12 +178,6 @@ internal fun AboutSettingsSection(onRunSetupAgain: () -> Unit) {
                     onCheckedChange = { com.example.security.ScreenshotPolicy.setAllowed(context, it) },
                     testTag = "allow_screenshots_switch"
                 )
-                androidx.compose.material3.TextButton(
-                    onClick = { screenshotOptionShown = false },
-                    modifier = Modifier.testTag("hide_screenshots_option")
-                ) {
-                    Text(stringResource(R.string.settings_screenshots_hide))
-                }
             }
         }
     }
