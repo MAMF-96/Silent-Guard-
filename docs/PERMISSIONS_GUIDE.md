@@ -56,7 +56,7 @@ Some banking apps refuse to open while the volume-key service is on. Turn it off
 3. Tap **Volume shortcuts** once. It turns grey (Off). Unlock if asked.
 
 ### Part C: after banking
-4. Tap **Volume shortcuts** again. Its switch page opens: turn it on and tap Allow.
+4. Tap **Volume shortcuts** again. Accessibility opens: tap **Volume key shortcuts**, turn it on and tap Allow. Long-pressing the tile opens the same page.
 
 The same buttons are in the app: Settings → Triggers → Banking apps.
 

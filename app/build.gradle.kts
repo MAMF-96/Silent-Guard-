@@ -11,8 +11,8 @@ android {
     applicationId = "com.aistudio.silentguard.afechn"
     minSdk = 31
     targetSdk = 36
-    versionCode = 1
-    versionName = "1.0"
+    versionCode = 100 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)
+    versionName = "1.0." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

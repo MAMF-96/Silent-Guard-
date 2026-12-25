@@ -123,7 +123,7 @@
     <string name="guide_bank_add_cd">قائمة المربعات المتاحة مع إبراز مربع %1$s.</string>
     <string name="guide_bank_off">اضغط «%1$s» مرة واحدة. يصبح رماديًا (متوقف). افتح قفل الهاتف إذا طُلب منك. تفتح تطبيقات البنوك الآن.</string>
     <string name="guide_bank_off_cd">اللوحة السريعة مع إبراز مربع %1$s وهو مفعّل.</string>
-    <string name="guide_bank_on">اضغط «%1$s» مرة أخرى. تفتح صفحة المفتاح: شغّل المفتاح واضغط سماح.</string>
+    <string name="guide_bank_on">اضغط «%1$s» مرة أخرى. تفتح إعدادات إمكانية الوصول: اضغط «اختصارات أزرار الصوت»، شغّل المفتاح واضغط سماح.</string>
     <string name="guide_bank_on_cd">صفحة إعدادات %1$s والمفتاح مفعّل.</string>
     <string name="guide_bank_in_app">يمكنك أيضًا فعل ذلك من التطبيق: الإعدادات ← المشغّلات ← تطبيقات البنوك.</string>
     <string name="guide_bank_in_app_cd">بطاقة تطبيقات البنوك في التطبيق مع إبراز زر الإيقاف.</string>

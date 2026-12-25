@@ -124,7 +124,7 @@
     <string name="guide_bank_add_cd">List of available tiles with the %1$s tile highlighted.</string>
     <string name="guide_bank_off">Tap “%1$s” once. It turns grey (Off). Unlock your phone if asked. Your banking apps open now.</string>
     <string name="guide_bank_off_cd">Quick panel with the %1$s tile, currently on, highlighted.</string>
-    <string name="guide_bank_on">Tap “%1$s” again. Its switch page opens: turn the switch on and tap Allow.</string>
+    <string name="guide_bank_on">Tap “%1$s” again. Accessibility opens: tap “Volume key shortcuts”, turn the switch on and tap Allow.</string>
     <string name="guide_bank_on_cd">The %1$s settings page with its switch turned on.</string>
     <string name="guide_bank_in_app">You can also do this in the app: Settings → Triggers → Banking apps.</string>
     <string name="guide_bank_in_app_cd">Banking apps card in the app with the turn-off button highlighted.</string>

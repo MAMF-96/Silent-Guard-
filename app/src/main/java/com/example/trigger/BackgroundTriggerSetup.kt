@@ -38,17 +38,24 @@ object BackgroundTriggerSetup {
     }
 
     /**
-     * Opens the on/off page of the volume-key service itself where the system supports it,
-     * otherwise the Accessibility list.
+     * Opens Accessibility settings with the volume-key service highlighted (Android's direct
+     * per-service page is reserved for system apps).
      */
     fun openTriggerServiceToggle(context: Context) {
-        val component = ComponentName(context.packageName, VolumeKeyAccessibilityService::class.java.name)
-        val details = Intent(ACTION_ACCESSIBILITY_DETAILS_SETTINGS)
-            .putExtra(Intent.EXTRA_COMPONENT_NAME, component.flattenToString())
-        if (!startSettingsActivity(context, details)) openAccessibilitySettings(context)
+        startSettingsActivity(context, triggerServiceToggleIntent(context))
     }
 
-    private const val ACTION_ACCESSIBILITY_DETAILS_SETTINGS = "android.settings.ACCESSIBILITY_DETAILS_SETTINGS"
+    fun triggerServiceToggleIntent(context: Context): Intent {
+        val component = ComponentName(context.packageName, VolumeKeyAccessibilityService::class.java.name)
+            .flattenToString()
+        val args = android.os.Bundle().apply { putString(EXTRA_FRAGMENT_ARG_KEY, component) }
+        return Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+            .putExtra(EXTRA_FRAGMENT_ARG_KEY, component)
+            .putExtra(EXTRA_SHOW_FRAGMENT_ARGUMENTS, args)
+    }
+
+    private const val EXTRA_FRAGMENT_ARG_KEY = ":settings:fragment_args_key"
+    private const val EXTRA_SHOW_FRAGMENT_ARGUMENTS = ":settings:show_fragment_args"
 
     fun openAccessibilitySettings(context: Context) {
         val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)

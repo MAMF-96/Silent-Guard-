@@ -26,7 +26,7 @@
     <!-- Settings lets the user pick an installed app's icon and label for the launcher disguise -->
     <queries>
         <intent>
-            <action android:name="android.settings.ACCESSIBILITY_DETAILS_SETTINGS" />
+            <action android:name="android.settings.ACCESSIBILITY_SETTINGS" />
         </intent>
         <intent>
             <action android:name="android.intent.action.MAIN" />
@@ -1355,6 +1355,17 @@
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>
         </service>
+
+        <activity
+            android:name=".service.TriggerTilePreferencesActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE_PREFERENCES" />
+            </intent-filter>
+        </activity>
 
         <!-- Receiver to arm Hardware Trigger on device boot if configured -->
         <receiver

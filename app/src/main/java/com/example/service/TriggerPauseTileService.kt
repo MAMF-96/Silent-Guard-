@@ -2,7 +2,6 @@ package com.example.service
 
 import android.annotation.SuppressLint
 import android.app.PendingIntent
-import android.content.ComponentName
 import android.content.Intent
 import android.os.Build
 import android.service.quicksettings.Tile
@@ -47,15 +46,8 @@ class TriggerPauseTileService : TileService() {
     }
 
     private fun openToggle() {
-        val component = ComponentName(packageName, VolumeKeyAccessibilityService::class.java.name)
-        val intent = Intent(ACTION_ACCESSIBILITY_DETAILS_SETTINGS)
-            .putExtra(Intent.EXTRA_COMPONENT_NAME, component.flattenToString())
+        val target = BackgroundTriggerSetup.triggerServiceToggleIntent(this)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        val target = if (intent.resolveActivity(packageManager) != null) {
-            intent
-        } else {
-            Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 val pending = PendingIntent.getActivity(
@@ -95,6 +87,5 @@ class TriggerPauseTileService : TileService() {
     private companion object {
         const val TAG = "TriggerPauseTile"
         const val REQUEST_TOGGLE = 7302
-        const val ACTION_ACCESSIBILITY_DETAILS_SETTINGS = "android.settings.ACCESSIBILITY_DETAILS_SETTINGS"
     }
 }
