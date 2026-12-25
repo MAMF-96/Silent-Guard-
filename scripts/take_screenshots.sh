@@ -12,6 +12,8 @@ adb install -r -g "$APK_DIR/app-debug.apk"
 adb install -r "$APK_DIR/app-debug-androidTest.apk"
 RUNNER=$(adb shell pm list instrumentation | tr -d '\r' | grep "target=$PKG" | head -1 | sed 's/^instrumentation:\([^ ]*\).*/\1/')
 echo "Runner: $RUNNER"
+adb shell wm size 1080x2400
+adb shell wm density 420
 adb shell settings put global window_animation_scale 0
 adb shell settings put system screen_off_timeout 600000
 adb shell input keyevent KEYCODE_WAKEUP

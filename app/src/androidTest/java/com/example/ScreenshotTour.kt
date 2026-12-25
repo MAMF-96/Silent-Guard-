@@ -42,7 +42,10 @@ class ScreenshotTour {
             .forEach { runCatching { ui.grantRuntimePermission(app.packageName, it) } }
         outDir.deleteRecursively()
         outDir.mkdirs()
-        scenario = ActivityScenario.launch(MainActivity::class.java)
+        scenario = ActivityScenario.launch(MainActivity::class.java).also { launched ->
+            // The app blocks screenshots (FLAG_SECURE); lift it for this test run only.
+            launched.onActivity { it.window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE) }
+        }
     }
 
     @After
